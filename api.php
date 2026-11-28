@@ -795,6 +795,34 @@ if ($method === 'GET' && preg_match('#^/api/products/([^/]+)/reviews/?$#', $path
     }
 }
 
+// 1.55. GET /api/reviews (Get latest 9 reviews for testimonials deck)
+if ($method === 'GET' && preg_match('#^/api/reviews/?$#', $path)) {
+    try {
+        $limit = isset($_GET['limit']) ? max(1, min(50, (int)$_GET['limit'])) : 9;
+        $stmt = $pdo->prepare("SELECT r.id, r.customer_name AS name, r.location AS role, r.rating, r.comment, r.is_verified AS verified, DATE(r.created_at) AS date, p.name AS productName 
+            FROM reviews r 
+            LEFT JOIN products p ON r.product_id = p.id 
+            ORDER BY r.created_at DESC 
+            LIMIT :lim");
+        $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        $reviews = $stmt->fetchAll();
+        foreach ($reviews as &$pv) {
+            $pv['rating'] = (float)$pv['rating'];
+            $pv['verified'] = (bool)$pv['verified'];
+        }
+        unset($pv);
+        echo json_encode([
+            'success' => true,
+            'count' => count($reviews),
+            'reviews' => $reviews
+        ]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
 // 1.6. POST /api/products/:id/reviews & POST /api/reviews
 if ($method === 'POST' && (preg_match('#^/api/products/([^/]+)/reviews/?$#', $path, $matches) || preg_match('#^/api/reviews/?$#', $path))) {
     $prodId = isset($matches[1]) ? urldecode($matches[1]) : '';

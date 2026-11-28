@@ -8,6 +8,7 @@ import CategoryCard from '../components/CategoryCard';
 import ProductSwipeSection from '../components/ProductSwipeSection';
 import RatingComponent from '../components/RatingComponent';
 import SectionHeader from '../components/SectionHeader';
+import TestimonialsDecks from '../components/TestimonialsDecks';
 import { brandGradient } from '../utils/brandGradient';
 import { categories as initialCategories, testimonials } from '../data/mockData';
 import {
@@ -303,73 +304,10 @@ const Home = () => {
         />
       </motion.div>
 
-      {/* ───────── Testimonials ───────── */}
-      {activeReviews.length > 0 && (
-        <motion.section {...fadeUp} className="flex flex-col gap-6 sm:gap-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5">
-            <SectionHeader
-              eyebrow="Testimonials"
-              title="What Our Customers Say"
-              subtitle="Real reviews from verified buyers"
-            />
-            <div className="flex items-center gap-4 self-start sm:self-auto rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-3 shadow-sm">
-              <span className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                {averageRating}
-              </span>
-              <div className="flex flex-col gap-1">
-                <RatingComponent rating={parseFloat(averageRating)} size={15} />
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {activeReviews.length} verified {activeReviews.length === 1 ? 'review' : 'reviews'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="relative overflow-hidden py-2">
-            <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-10 sm:w-28 z-10 bg-gradient-to-r from-slate-50 dark:from-slate-950 to-transparent" />
-            <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-10 sm:w-28 z-10 bg-gradient-to-l from-slate-50 dark:from-slate-950 to-transparent" />
-
-            <div className="animate-marquee-rtl flex gap-4 sm:gap-6 py-2">
-              {marqueeReviews.map((test, index) => (
-                <figure
-                  key={`${test.id}-${index}`}
-                  className="relative w-[290px] sm:w-[370px] shrink-0 flex flex-col p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm hover:shadow-lg hover:border-primary-500/40 transition-all duration-300 select-none"
-                >
-                  <RiDoubleQuotesL className="absolute right-5 top-5 h-8 w-8 text-primary-500/15" />
-                  <div className="flex items-center gap-2 mb-4">
-                    <RatingComponent rating={test.rating} size={14} />
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#D9A441]">
-                      <RiShieldCheckFill size={13} />
-                      Verified
-                    </span>
-                  </div>
-
-                  <blockquote className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-4 mb-5">
-                    “{test.comment}”
-                  </blockquote>
-
-                  <figcaption className="flex items-center gap-3 pt-4 mt-auto border-t border-slate-100 dark:border-slate-800 min-w-0">
-                    <img
-                      src={test.avatar || avatarFallback(test.name)}
-                      alt={test.name}
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = avatarFallback(test.name);
-                      }}
-                      className="w-10 h-10 rounded-full object-cover ring-2 ring-slate-100 dark:ring-slate-800 shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{test.name}</p>
-                      <p className="text-xs text-slate-400 truncate">{test.role || 'Verified Buyer'}</p>
-                    </div>
-                    {test.date && <span className="text-[11px] text-slate-400 shrink-0">{test.date}</span>}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          </div>
-        </motion.section>
-      )}
+      {/* ───────── Testimonials Card Decks ───────── */}
+      <motion.div {...fadeUp}>
+        <TestimonialsDecks />
+      </motion.div>
     </div>
   );
 };
