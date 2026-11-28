@@ -17,6 +17,16 @@ import {
 import { useApp } from '../context/AppContext';
 import { DEFAULT_BLOGS, getBlogFirstImage } from '../data/defaultBlogs';
 
+const isMockBlog = (b) => {
+  if (!b) return false;
+  const id = String(b.id || '').toLowerCase();
+  const slug = String(b.slug || '').toLowerCase();
+  const title = String(b.title || '').toLowerCase();
+  return id.startsWith('b1-') || id.startsWith('b2-') || id.startsWith('b3-') || id.startsWith('b4-') ||
+    slug.includes('aerosound') || slug.includes('modern-minimalist') || slug.includes('anc-demystified') ||
+    slug.includes('smart-living') || title.includes('aerosound') || title.includes('modern minimalist');
+};
+
 const BlogDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -26,9 +36,12 @@ const BlogDetails = () => {
     // Immediate fallback search
     try {
       const cached = localStorage.getItem('cached_blogs');
-      const list = cached ? JSON.parse(cached) : DEFAULT_BLOGS;
-      if (Array.isArray(list)) {
-        return list.find((b) => String(b.id) === String(id) || String(b.slug) === String(id)) || null;
+      if (cached) {
+        const list = JSON.parse(cached);
+        if (Array.isArray(list)) {
+          const found = list.find((b) => !isMockBlog(b) && (String(b.id) === String(id) || String(b.slug) === String(id)));
+          return found || null;
+        }
       }
     } catch (_) {}
     return null;

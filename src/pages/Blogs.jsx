@@ -14,17 +14,29 @@ import {
 import { useApp } from '../context/AppContext';
 import { DEFAULT_BLOGS, getBlogFirstImage } from '../data/defaultBlogs';
 
+const isMockBlogText = (txt) => {
+  if (!txt || typeof txt !== 'string') return false;
+  const l = txt.toLowerCase();
+  return l.includes('b1-') || l.includes('b2-') || l.includes('b3-') || l.includes('b4-') ||
+    l.includes('aerosound') || l.includes('modern-minimalist') || l.includes('anc-demystified') ||
+    l.includes('smart-living') || l.includes('aerostore') || l.includes('modern minimalist');
+};
+
 const Blogs = () => {
   const { darkMode, user } = useApp();
   const [blogs, setBlogs] = useState(() => {
     try {
       const cached = localStorage.getItem('cached_blogs');
-      if (cached && !cached.includes('b1-aerosound') && !cached.includes('AeroSound')) {
+      if (cached) {
+        if (isMockBlogText(cached)) {
+          localStorage.removeItem('cached_blogs');
+          return [];
+        }
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch (_) {}
-    return DEFAULT_BLOGS;
+    return [];
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -35,8 +47,9 @@ const Blogs = () => {
   useEffect(() => {
     try {
       const cached = localStorage.getItem('cached_blogs');
-      if (cached && (cached.includes('b1-aerosound') || cached.includes('AeroSound'))) {
+      if (cached && isMockBlogText(cached)) {
         localStorage.removeItem('cached_blogs');
+        setBlogs([]);
       }
     } catch (_) {}
   }, []);

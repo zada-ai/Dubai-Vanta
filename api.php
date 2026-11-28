@@ -284,8 +284,12 @@ try {
       INDEX idx_published (is_published)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-    // Clean up old dummy/mock blogs (e.g. b1-aerosound-acoustics, etc.)
-    $pdo->exec("DELETE FROM blogs WHERE id IN ('b1-aerosound-acoustics', 'b2-modern-minimalist-workspaces', 'b3-anc-demystified', 'b4-smart-living-2026') OR slug LIKE '%aerosound%' OR title LIKE '%AeroSound%'");
+    // Clean up old dummy/mock blogs (e.g. b1, b2, b3, b4)
+    $pdo->exec("DELETE FROM blogs WHERE id IN ('b1-aerosound-acoustics', 'b2-modern-minimalist-workspaces', 'b3-anc-demystified', 'b4-smart-living-2026') 
+        OR id LIKE 'b1-%' OR id LIKE 'b2-%' OR id LIKE 'b3-%' OR id LIKE 'b4-%'
+        OR slug LIKE '%aerosound%' OR slug LIKE '%modern-minimalist%' OR slug LIKE '%anc-demystified%' OR slug LIKE '%smart-living%'
+        OR title LIKE '%AeroSound%' OR title LIKE '%Modern Minimalist%' OR title LIKE '%Active Noise Cancellation%' OR title LIKE '%Smart Living in 2026%'
+        OR author LIKE '%AeroStore%'");
 } catch (Throwable $e) {
     error_log('[api.php] blogs table init/cleanup notice: ' . $e->getMessage());
 }
@@ -1230,6 +1234,15 @@ if ($method === 'POST' && preg_match('#^/api/upload/?$#', $path)) {
 // ==========================================
 if ($method === 'GET' && preg_match('#^/api/blogs/?$#', $path)) {
     try {
+        // Automatically delete any lingering legacy/mock blogs
+        try {
+            $pdo->exec("DELETE FROM blogs WHERE id IN ('b1-aerosound-acoustics', 'b2-modern-minimalist-workspaces', 'b3-anc-demystified', 'b4-smart-living-2026') 
+                OR id LIKE 'b1-%' OR id LIKE 'b2-%' OR id LIKE 'b3-%' OR id LIKE 'b4-%'
+                OR slug LIKE '%aerosound%' OR slug LIKE '%modern-minimalist%' OR slug LIKE '%anc-demystified%' OR slug LIKE '%smart-living%'
+                OR title LIKE '%AeroSound%' OR title LIKE '%Modern Minimalist%' OR title LIKE '%Active Noise Cancellation%' OR title LIKE '%Smart Living in 2026%'
+                OR author LIKE '%AeroStore%'");
+        } catch (Throwable $_) {}
+
         $wantAll = isset($_GET['all']) && $_GET['all'] === 'true';
         $user = current_user($pdo);
         $includeDrafts = $wantAll && can_manage_blogs($user);
