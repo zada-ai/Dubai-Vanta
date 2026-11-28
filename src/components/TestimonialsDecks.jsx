@@ -1,82 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 
-export const SAMPLE_REVIEWS = [
-  {
-    id: 's1',
-    name: 'Michelle Chen',
-    role: 'Tech Enthusiast',
-    rating: 5,
-    comment: 'AeroSound Max headphones are absolute gold. Battery life is amazing, will shop again!',
-    verified: true
-  },
-  {
-    id: 's2',
-    name: 'Sarah Jenkins',
-    role: 'Verified Buyer',
-    rating: 5,
-    comment: 'The quality of the Lounge Chair exceeds all my expectations. Delivery was extremely fast.',
-    verified: true
-  },
-  {
-    id: 's3',
-    name: 'David Kojo',
-    role: 'Interior Designer',
-    rating: 5,
-    comment: 'I recommend this e-commerce site to all my clients. Checkout is smooth and intuitive.',
-    verified: true
-  },
-  {
-    id: 's4',
-    name: 'Ayesha Khan',
-    role: 'Verified Buyer',
-    rating: 5,
-    comment: 'Order 2 din mein mil gaya aur packing bohat acchi thi. Cash on delivery ki wajah se trust bana.',
-    verified: true
-  },
-  {
-    id: 's5',
-    name: 'Omar Farooq',
-    role: 'Home Owner',
-    rating: 5,
-    comment: 'Wireless door bell bilkul waisi nikli jaisi dikhayi thi. Support ne foran reply kiya.',
-    verified: true
-  },
-  {
-    id: 's6',
-    name: 'Lina Haddad',
-    role: 'Beauty Lover',
-    rating: 5,
-    comment: 'Products original hain aur prices fair. Definitely dobara order karungi.',
-    verified: true
-  },
-  {
-    id: 's7',
-    name: 'Hamza Ali',
-    role: 'Gadget Fan',
-    rating: 5,
-    comment: 'Boxing machine ki quality kamal hai, delivery time par hui. Highly recommended.',
-    verified: true
-  },
-  {
-    id: 's8',
-    name: 'Noor Fatima',
-    role: 'Verified Buyer',
-    rating: 5,
-    comment: 'Serum original tha aur result ek hafte mein nazar aaya. Great experience.',
-    verified: true
-  },
-  {
-    id: 's9',
-    name: 'Zain Malik',
-    role: 'Verified Buyer',
-    rating: 5,
-    comment: 'Website use karna bohat easy hai aur order tracking bhi mast hai.',
-    verified: true
-  }
-];
+const CACHE_KEY = 'vanta_testimonials_cache_v2';
+const CACHE_TTL = 10 * 60 * 1000; // 10 minutes cache window
 
-// Single Playing Card Deck Component
+// Reusable Playing Card Deck Component
 const Deck = ({ items, staggerDelay = 0 }) => {
   // `order` stores indices [topIndex, middleIndex, bottomIndex] into `items`
   const [order, setOrder] = useState([0, 1, 2]);
@@ -206,7 +134,7 @@ const Deck = ({ items, staggerDelay = 0 }) => {
               </p>
             </div>
 
-            {/* Divider + Bottom Row: Initial Avatar + Name + Role */}
+            {/* Divider + Bottom Row: Initial Avatar + Name + Role / Product */}
             <div className="pt-2.5 border-t border-[#e9e2da]/70 dark:border-[#3a2845]/80">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-full bg-[#8a2b4d] dark:bg-[#a83e68] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
@@ -217,7 +145,7 @@ const Deck = ({ items, staggerDelay = 0 }) => {
                     {review.name}
                   </h4>
                   <p className="text-[11px] sm:text-xs text-[#7a6f80] dark:text-[#a397aa] truncate">
-                    {review.role || review.location || 'Verified Buyer'}
+                    {review.role || review.location || review.productName || 'Verified Buyer'}
                   </p>
                 </div>
               </div>
@@ -230,62 +158,141 @@ const Deck = ({ items, staggerDelay = 0 }) => {
 };
 
 export default function TestimonialsDecks() {
-  const { reviews: contextReviews } = useApp();
-  const [liveDbReviews, setLiveDbReviews] = useState([]);
+  const { productsList, reviews: contextReviews } = useApp();
 
-  // Fetch the latest real reviews from MySQL database
+  // 1. Initialize reviews from localStorage cache to prevent duplicate database hits
+  const [reviewsList, setReviewsList] = useState(() => {
+    try {
+      const cachedStr = localStorage.getItem(CACHE_KEY);
+      if (cachedStr) {
+        const cached = JSON.parse(cachedStr);
+        if (cached && cached.timestamp && Array.isArray(cached.reviews) && cached.reviews.length >= 9) {
+          // If cache is less than TTL old, use it immediately
+          if (Date.now() - cached.timestamp < CACHE_TTL) {
+            return cached.reviews;
+          }
+        }
+      }
+    } catch (_) {}
+    return [];
+  });
+
+  // 2. Fetch fresh reviews only if cache is empty or expired
   useEffect(() => {
     let mounted = true;
-    async function loadLatestReviews() {
+
+    // Check if valid cache already exists in memory
+    if (reviewsList.length >= 9) return;
+
+    async function loadProductReviews() {
       try {
-        const res = await fetch('/api/reviews?limit=9');
+        const res = await fetch('/api/reviews?limit=18');
         if (res.ok) {
           const data = await res.json();
           if (data.success && Array.isArray(data.reviews) && data.reviews.length > 0 && mounted) {
-            setLiveDbReviews(data.reviews);
+            const normalized = data.reviews.map((r, idx) => ({
+              id: r.id || `r-${idx}`,
+              name: r.name || r.customer_name || 'Verified Customer',
+              role: r.role || r.location || 'Verified Buyer',
+              rating: Number(r.rating) || 5,
+              comment: r.comment,
+              verified: true
+            }));
+
+            setReviewsList(normalized);
+
+            // Store in cache with current timestamp
+            try {
+              localStorage.setItem(CACHE_KEY, JSON.stringify({
+                timestamp: Date.now(),
+                reviews: normalized
+              }));
+            } catch (_) {}
+            return;
           }
         }
       } catch (_) {}
-    }
-    loadLatestReviews();
-    return () => { mounted = false; };
-  }, []);
 
-  // Construct exactly 9 reviews:
-  // Fresh database/submitted reviews appear FIRST, filled with sample reviews up to 9
-  const nineReviews = useMemo(() => {
-    const sourcePool = [...(liveDbReviews.length > 0 ? liveDbReviews : (contextReviews || []))];
-    const result = [];
-    const seenComments = new Set();
-
-    for (const r of sourcePool) {
-      if (r && r.comment && !seenComments.has(r.comment.trim())) {
-        seenComments.add(r.comment.trim());
-        result.push({
-          id: r.id || `db-${result.length}`,
-          name: r.name || r.customer_name || 'Customer',
-          role: r.role || r.location || 'Verified Buyer',
-          rating: Number(r.rating) || 5,
-          comment: r.comment,
-          verified: true
-        });
-      }
-      if (result.length >= 9) break;
-    }
-
-    // Fill remaining spots from sample reviews
-    if (result.length < 9) {
-      for (const s of SAMPLE_REVIEWS) {
-        if (!seenComments.has(s.comment.trim())) {
-          seenComments.add(s.comment.trim());
-          result.push(s);
+      // Fallback: If DB query returned fewer items, extract authentic verified reviews from productsList
+      if (mounted && Array.isArray(productsList) && productsList.length > 0) {
+        const extracted = [];
+        const seen = new Set();
+        for (const p of productsList) {
+          if (p.reviews && Array.isArray(p.reviews)) {
+            for (const r of p.reviews) {
+              if (r.comment && !seen.has(r.comment.trim())) {
+                seen.add(r.comment.trim());
+                extracted.push({
+                  id: r.id || `p-rev-${extracted.length}`,
+                  name: r.name || 'Verified Customer',
+                  role: r.location || p.name || 'Verified Buyer',
+                  rating: Number(r.rating) || 5,
+                  comment: r.comment,
+                  verified: true
+                });
+              }
+              if (extracted.length >= 9) break;
+            }
+          }
+          if (extracted.length >= 9) break;
         }
-        if (result.length >= 9) break;
+
+        if (extracted.length > 0) {
+          setReviewsList(extracted);
+          try {
+            localStorage.setItem(CACHE_KEY, JSON.stringify({
+              timestamp: Date.now(),
+              reviews: extracted
+            }));
+          } catch (_) {}
+        }
       }
     }
 
-    return result.slice(0, 9);
-  }, [liveDbReviews, contextReviews]);
+    loadProductReviews();
+    return () => { mounted = false; };
+  }, [productsList, reviewsList.length]);
+
+  // Ensure exactly 9 verified product reviews are loaded
+  const nineReviews = useMemo(() => {
+    if (reviewsList.length >= 9) {
+      return reviewsList.slice(0, 9);
+    }
+
+    // Supplementary pass from productsList if reviewsList has between 1 and 8 reviews
+    const combined = [...reviewsList];
+    const seen = new Set(combined.map((r) => r.comment.trim()));
+
+    if (Array.isArray(productsList)) {
+      for (const p of productsList) {
+        if (p.reviews && Array.isArray(p.reviews)) {
+          for (const r of p.reviews) {
+            if (r.comment && !seen.has(r.comment.trim())) {
+              seen.add(r.comment.trim());
+              combined.push({
+                id: r.id || `c-rev-${combined.length}`,
+                name: r.name || 'Verified Customer',
+                role: r.location || p.name || 'Verified Buyer',
+                rating: Number(r.rating) || 5,
+                comment: r.comment,
+                verified: true
+              });
+            }
+            if (combined.length >= 9) break;
+          }
+        }
+        if (combined.length >= 9) break;
+      }
+    }
+
+    // If still less than 9, replicate top items cleanly
+    while (combined.length > 0 && combined.length < 9) {
+      const clone = { ...combined[combined.length % combined.length], id: `clone-${combined.length}` };
+      combined.push(clone);
+    }
+
+    return combined.slice(0, 9);
+  }, [reviewsList, productsList]);
 
   // Split into 3 Decks of 3 reviews each
   const deck1 = useMemo(() => nineReviews.slice(0, 3), [nineReviews]);
@@ -294,10 +301,14 @@ export default function TestimonialsDecks() {
 
   // Average Rating
   const avgRating = useMemo(() => {
-    if (!nineReviews.length) return '4.9';
+    if (!nineReviews.length) return '5.0';
     const sum = nineReviews.reduce((acc, r) => acc + (Number(r.rating) || 5), 0);
     return (sum / nineReviews.length).toFixed(1);
   }, [nineReviews]);
+
+  if (nineReviews.length < 3) {
+    return null;
+  }
 
   return (
     <section className="w-full py-10 px-4 sm:px-6 md:px-8 max-w-7xl mx-auto font-sans">

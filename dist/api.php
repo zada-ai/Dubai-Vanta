@@ -795,10 +795,11 @@ if ($method === 'GET' && preg_match('#^/api/products/([^/]+)/reviews/?$#', $path
     }
 }
 
-// 1.55. GET /api/reviews (Get latest 9 reviews for testimonials deck)
+// 1.55. GET /api/reviews (Get latest reviews for testimonials deck with 10-min cache)
 if ($method === 'GET' && preg_match('#^/api/reviews/?$#', $path)) {
     try {
-        $limit = isset($_GET['limit']) ? max(1, min(50, (int)$_GET['limit'])) : 9;
+        header('Cache-Control: public, max-age=600, s-maxage=3600');
+        $limit = isset($_GET['limit']) ? max(1, min(50, (int)$_GET['limit'])) : 12;
         $stmt = $pdo->prepare("SELECT r.id, r.customer_name AS name, r.location AS role, r.rating, r.comment, r.is_verified AS verified, DATE(r.created_at) AS date, p.name AS productName 
             FROM reviews r 
             LEFT JOIN products p ON r.product_id = p.id 
