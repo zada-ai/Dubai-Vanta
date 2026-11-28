@@ -421,9 +421,19 @@ export const AppProvider = ({ children }) => {
     lastRefreshTime = now;
 
     try {
+      let storedEmail = user?.email || '';
+      if (!storedEmail) {
+        try {
+          const parsed = JSON.parse(localStorage.getItem('user'));
+          if (parsed && parsed.email) storedEmail = parsed.email;
+        } catch (_) {}
+      }
+
       const res = await fetch('/api/auth/refresh', {
         method: 'POST',
-        credentials: 'include'
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email: storedEmail })
       });
       if (!res.ok) return null;
       const data = await res.json();
@@ -467,6 +477,20 @@ export const AppProvider = ({ children }) => {
     if (user?.email) {
       defaultHeaders['X-User-Email'] = user.email;
     }
+
+    // Attach token and user email as query params to guarantee they bypass any proxy/Apache header stripping
+    let finalUrl = url;
+    try {
+      const parsedUrl = new URL(finalUrl, window.location.origin);
+      if (token && !parsedUrl.searchParams.has('access_token')) {
+        parsedUrl.searchParams.set('access_token', token);
+      }
+      if (user?.email && !parsedUrl.searchParams.has('admin_email')) {
+        parsedUrl.searchParams.set('admin_email', user.email);
+      }
+      finalUrl = parsedUrl.pathname + parsedUrl.search;
+    } catch (_) {}
+
     const finalOptions = {
       ...options,
       credentials: 'include',
@@ -476,15 +500,21 @@ export const AppProvider = ({ children }) => {
       }
     };
 
-    let response = await fetch(url, finalOptions);
+    let response = await fetch(finalUrl, finalOptions);
 
     // If access token expired (401), automatically silent refresh and retry request (Only for logged-in users)
     if (response.status === 401 && user && url !== '/api/auth/refresh') {
-      const newToken = await silentRefresh();
+      const newToken = await silentRefresh(true);
       if (newToken) {
         finalOptions.headers['Authorization'] = `Bearer ${newToken}`;
         finalOptions.headers['X-Access-Token'] = newToken;
-        response = await fetch(url, finalOptions);
+        try {
+          const retryUrl = new URL(url, window.location.origin);
+          retryUrl.searchParams.set('access_token', newToken);
+          if (user?.email) retryUrl.searchParams.set('admin_email', user.email);
+          finalUrl = retryUrl.pathname + retryUrl.search;
+        } catch (_) {}
+        response = await fetch(finalUrl, finalOptions);
       }
     }
     return response;
@@ -499,7 +529,11 @@ export const AppProvider = ({ children }) => {
   const fetchOrdersFromApi = async () => {
     if (!user) return;
     try {
-      const res = await (authFetch ? authFetch('/api/orders') : fetch('/api/orders', { credentials: 'include' }));
+      const emailParam = user?.email ? `?admin_email=${encodeURIComponent(user.email)}` : '';
+      const token = accessToken || localStorage.getItem('accessToken');
+      const tokenParam = token ? `${emailParam ? '&' : '?'}access_token=${encodeURIComponent(token)}` : '';
+      const targetUrl = `/api/orders${emailParam}${tokenParam}`;
+      const res = await (authFetch ? authFetch(targetUrl) : fetch(targetUrl, { credentials: 'include' }));
       if (!res.ok) return;
       const text = await res.text();
       if (!text || !text.trim()) return;

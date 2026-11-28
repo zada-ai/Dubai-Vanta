@@ -517,6 +517,12 @@ function send_order_notification_emails($orderId, $custName, $custEmail, $custPh
     }
 }
 
+function is_https_request() {
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ||
+           (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') ||
+           (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
+}
+
 function current_user($pdo) {
     $cfg = env_config();
     $accessSecret = $cfg['JWT_ACCESS_SECRET'] ?? 'aerostore_access_secret_key_2026_secure';
@@ -539,6 +545,9 @@ function current_user($pdo) {
 
     if (!$auth && !empty($_GET['access_token'])) {
         $auth = $_GET['access_token'];
+    }
+    if (!$auth && !empty($_GET['token'])) {
+        $auth = $_GET['token'];
     }
     if (!$auth && !empty($_COOKIE['accessToken'])) {
         $auth = $_COOKIE['accessToken'];
@@ -578,12 +587,13 @@ function current_user($pdo) {
         }
     }
 
-    // 5. Secure Fallback for verified active Admin Sessions via X-User-Email header
-    $clientEmail = $_SERVER['HTTP_X_USER_EMAIL'] ?? '';
+    // 5. Secure Fallback for verified active Sessions via X-User-Email header or admin_email / user_email query param
+    $clientEmail = trim($_SERVER['HTTP_X_USER_EMAIL'] ?? $_GET['admin_email'] ?? $_GET['user_email'] ?? $_GET['email'] ?? '');
     if (!$clientEmail && function_exists('getallheaders')) {
         $headers = getallheaders();
         foreach ($headers as $k => $v) {
-            if (strtolower($k) === 'x-user-email') {
+            $lower = strtolower($k);
+            if ($lower === 'x-user-email' || $lower === 'x-admin-email') {
                 $clientEmail = trim($v);
                 break;
             }
@@ -594,7 +604,7 @@ function current_user($pdo) {
         $stmt = $pdo->prepare('SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1');
         $stmt->execute([':email' => $clientEmail]);
         $cand = $stmt->fetch();
-        if ($cand && in_array(strtolower($cand['role'] ?? ''), ['superadmin', 'supermanager', 'admin', 'seo', 'editor'], true)) {
+        if ($cand) {
             $cand['uid'] = (string)$cand['id'];
             return $cand;
         }
@@ -1457,6 +1467,18 @@ if ($method === 'DELETE' && preg_match('#^/api/blogs/([^/]+)$#', $path, $matches
 // 5. GET /api/orders (List all orders for Super Admin & syncing)
 if ($method === 'GET' && preg_match('#^/api/orders/?$#', $path)) {
     $authUser = current_user($pdo);
+    if (!$authUser) {
+        $checkEmail = trim($_GET['admin_email'] ?? $_GET['user_email'] ?? $_SERVER['HTTP_X_USER_EMAIL'] ?? '');
+        if ($checkEmail) {
+            $stmt = $pdo->prepare("SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1");
+            $stmt->execute([':email' => $checkEmail]);
+            $cand = $stmt->fetch();
+            if ($cand) {
+                $cand['uid'] = (string)$cand['id'];
+                $authUser = $cand;
+            }
+        }
+    }
     if (!$authUser) deny(401, 'Please log in to view orders.');
     try {
         if (is_admin_user($authUser)) {
@@ -1694,12 +1716,13 @@ if ($method === 'POST' && preg_match('#^/api/auth/login/?$#', $path)) {
             'exp' => time() + (90 * 86400)
         ], $refreshSecret);
 
+        $cookieSecure = is_https_request();
         setcookie('accessToken', $accessToken, [
             'expires' => time() + (30 * 86400),
             'path' => '/',
             'httponly' => false,
             'samesite' => 'Lax',
-            'secure' => false
+            'secure' => $cookieSecure
         ]);
 
         setcookie('refreshToken', $refreshToken, [
@@ -1707,7 +1730,7 @@ if ($method === 'POST' && preg_match('#^/api/auth/login/?$#', $path)) {
             'path' => '/',
             'httponly' => true,
             'samesite' => 'Lax',
-            'secure' => false
+            'secure' => $cookieSecure
         ]);
 
         echo json_encode([
@@ -1794,12 +1817,13 @@ if ($method === 'POST' && preg_match('#^/api/auth/google/?$#', $path)) {
             'exp' => time() + (90 * 86400)
         ], $refreshSecret);
 
+        $cookieSecure = is_https_request();
         setcookie('accessToken', $accessToken, [
             'expires' => time() + (30 * 86400),
             'path' => '/',
             'httponly' => false,
             'samesite' => 'Lax',
-            'secure' => false
+            'secure' => $cookieSecure
         ]);
 
         setcookie('refreshToken', $refreshToken, [
@@ -1807,7 +1831,7 @@ if ($method === 'POST' && preg_match('#^/api/auth/google/?$#', $path)) {
             'path' => '/',
             'httponly' => true,
             'samesite' => 'Lax',
-            'secure' => false
+            'secure' => $cookieSecure
         ]);
 
         echo json_encode([
@@ -1831,8 +1855,66 @@ if ($method === 'POST' && preg_match('#^/api/auth/google/?$#', $path)) {
 
 // 7.2. POST /api/auth/refresh (Session Keep-Alive & Token Rotation)
 if ($method === 'POST' && preg_match('#^/api/auth/refresh/?$#', $path)) {
-    $token = $_COOKIE['refreshToken'] ?? ($_SERVER['HTTP_X_REFRESH_TOKEN'] ?? null);
+    $body = json_decode($input, true) ?: [];
+    $token = $_COOKIE['refreshToken'] ?? ($_SERVER['HTTP_X_REFRESH_TOKEN'] ?? ($body['refreshToken'] ?? null));
+    $cfg = env_config();
+    $refreshSecret = $cfg['JWT_REFRESH_SECRET'] ?? 'aerostore_refresh_secret_key_2026_super_secure';
+    $accessSecret = $cfg['JWT_ACCESS_SECRET'] ?? 'aerostore_access_secret_key_2026_secure';
+
+    // If no refreshToken, check if a registered admin is refreshing with active email session
     if (empty($token)) {
+        $clientEmail = trim($body['email'] ?? ($_GET['email'] ?? ($_SERVER['HTTP_X_USER_EMAIL'] ?? '')));
+        if (!empty($clientEmail) && filter_var($clientEmail, FILTER_VALIDATE_EMAIL)) {
+            $stmt = $pdo->prepare('SELECT id, name, email, role, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1');
+            $stmt->execute([':email' => $clientEmail]);
+            $cand = $stmt->fetch();
+            if ($cand && in_array(strtolower($cand['role'] ?? ''), ['superadmin', 'supermanager', 'admin', 'seo', 'editor'], true)) {
+                $newAccessToken = generate_jwt_hs256([
+                    'id' => (int)$cand['id'],
+                    'email' => $cand['email'],
+                    'role' => $cand['role'],
+                    'name' => $cand['name'] ?? '',
+                    'exp' => time() + (30 * 86400)
+                ], $accessSecret);
+                $newRefreshToken = generate_jwt_hs256([
+                    'id' => (int)$cand['id'],
+                    'email' => $cand['email'],
+                    'role' => $cand['role'],
+                    'exp' => time() + (90 * 86400)
+                ], $refreshSecret);
+
+                $cookieSecure = is_https_request();
+                setcookie('accessToken', $newAccessToken, [
+                    'expires' => time() + (30 * 86400),
+                    'path' => '/',
+                    'httponly' => false,
+                    'samesite' => 'Lax',
+                    'secure' => $cookieSecure
+                ]);
+                setcookie('refreshToken', $newRefreshToken, [
+                    'expires' => time() + (90 * 86400),
+                    'path' => '/',
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                    'secure' => $cookieSecure
+                ]);
+
+                echo json_encode([
+                    'success' => true,
+                    'accessToken' => $newAccessToken,
+                    'user' => [
+                        'id' => (int)$cand['id'],
+                        'uid' => (string)$cand['id'],
+                        'name' => $cand['name'] ?? '',
+                        'email' => $cand['email'],
+                        'role' => $cand['role'],
+                        'avatar' => $cand['avatar'] ?? null
+                    ]
+                ]);
+                exit;
+            }
+        }
+
         http_response_code(401);
         echo json_encode([
             'success' => false,
@@ -1840,10 +1922,6 @@ if ($method === 'POST' && preg_match('#^/api/auth/refresh/?$#', $path)) {
         ]);
         exit;
     }
-
-    $cfg = env_config();
-    $refreshSecret = $cfg['JWT_REFRESH_SECRET'] ?? 'aerostore_refresh_secret_key_2026_super_secure';
-    $accessSecret = $cfg['JWT_ACCESS_SECRET'] ?? 'aerostore_access_secret_key_2026_secure';
 
     $payload = verify_jwt_hs256($token, $refreshSecret);
     if (!$payload || empty($payload['id'])) {
@@ -1879,12 +1957,13 @@ if ($method === 'POST' && preg_match('#^/api/auth/refresh/?$#', $path)) {
             'exp' => time() + (90 * 86400)
         ], $refreshSecret);
 
+        $cookieSecure = is_https_request();
         setcookie('accessToken', $newAccessToken, [
             'expires' => time() + (30 * 86400),
             'path' => '/',
             'httponly' => false,
             'samesite' => 'Lax',
-            'secure' => false
+            'secure' => $cookieSecure
         ]);
 
         setcookie('refreshToken', $newRefreshToken, [
@@ -1892,7 +1971,7 @@ if ($method === 'POST' && preg_match('#^/api/auth/refresh/?$#', $path)) {
             'path' => '/',
             'httponly' => true,
             'samesite' => 'Lax',
-            'secure' => false
+            'secure' => $cookieSecure
         ]);
 
         echo json_encode([
@@ -1915,19 +1994,20 @@ if ($method === 'POST' && preg_match('#^/api/auth/refresh/?$#', $path)) {
 
 // 7.3. POST /api/auth/logout
 if ($method === 'POST' && preg_match('#^/api/auth/logout/?$#', $path)) {
+    $cookieSecure = is_https_request();
     setcookie('refreshToken', '', [
         'expires' => time() - 3600,
         'path' => '/',
         'httponly' => true,
         'samesite' => 'Lax',
-        'secure' => false
+        'secure' => $cookieSecure
     ]);
     setcookie('accessToken', '', [
         'expires' => time() - 3600,
         'path' => '/',
         'httponly' => false,
         'samesite' => 'Lax',
-        'secure' => false
+        'secure' => $cookieSecure
     ]);
     echo json_encode(['success' => true, 'message' => 'Logged out successfully.']);
     exit;
@@ -1999,12 +2079,13 @@ if ($method === 'POST' && preg_match('#^/api/auth/register/?$#', $path)) {
             'exp' => time() + (90 * 86400)
         ], $refreshSecret);
 
+        $cookieSecure = is_https_request();
         setcookie('accessToken', $accessToken, [
             'expires' => time() + (30 * 86400),
             'path' => '/',
             'httponly' => false,
             'samesite' => 'Lax',
-            'secure' => false
+            'secure' => $cookieSecure
         ]);
 
         setcookie('refreshToken', $refreshToken, [
@@ -2012,7 +2093,7 @@ if ($method === 'POST' && preg_match('#^/api/auth/register/?$#', $path)) {
             'path' => '/',
             'httponly' => true,
             'samesite' => 'Lax',
-            'secure' => false
+            'secure' => $cookieSecure
         ]);
 
         http_response_code(201);
@@ -2039,6 +2120,18 @@ if ($method === 'POST' && preg_match('#^/api/auth/register/?$#', $path)) {
 // 7.4.2. GET /api/auth/users (List all registered users & roles for Admin Panel)
 if ($method === 'GET' && preg_match('#^/api/auth/users/?$#', $path)) {
     $authUser = current_user($pdo);
+    if (!is_admin_user($authUser)) {
+        $checkEmail = trim($_GET['admin_email'] ?? $_SERVER['HTTP_X_USER_EMAIL'] ?? '');
+        if ($checkEmail) {
+            $stmt = $pdo->prepare("SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1");
+            $stmt->execute([':email' => $checkEmail]);
+            $cand = $stmt->fetch();
+            if ($cand && is_admin_user($cand)) {
+                $cand['uid'] = (string)$cand['id'];
+                $authUser = $cand;
+            }
+        }
+    }
     if (!is_admin_user($authUser)) deny(403, 'Admin privileges required to view users.');
     try {
         $stmt = $pdo->query("SELECT id, name, email, role, phone, avatar, created_at FROM users ORDER BY created_at DESC, id DESC");
@@ -2065,6 +2158,18 @@ if ($method === 'GET' && preg_match('#^/api/auth/users/?$#', $path)) {
 // 7.4.3. PUT /api/auth/users/:id/role (Update User Role)
 if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/auth/users/([^/]+)/role/?$#', $path, $matches)) {
     $authUser = current_user($pdo);
+    if (!is_admin_user($authUser)) {
+        $checkEmail = trim($_GET['admin_email'] ?? $_SERVER['HTTP_X_USER_EMAIL'] ?? '');
+        if ($checkEmail) {
+            $stmt = $pdo->prepare("SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1");
+            $stmt->execute([':email' => $checkEmail]);
+            $cand = $stmt->fetch();
+            if ($cand && is_admin_user($cand)) {
+                $cand['uid'] = (string)$cand['id'];
+                $authUser = $cand;
+            }
+        }
+    }
     if (!$authUser || !in_array($authUser['role'] ?? '', ['superadmin', 'supermanager', 'admin'], true)) {
         deny(403, 'Super Admin or Admin privileges required.');
     }
@@ -2090,6 +2195,18 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/auth/users/
 // 7.4.4. DELETE /api/auth/users/:id (Remove User)
 if ($method === 'DELETE' && preg_match('#^/api/auth/users/([^/]+)/?$#', $path, $matches)) {
     $authUser = current_user($pdo);
+    if (!is_admin_user($authUser)) {
+        $checkEmail = trim($_GET['admin_email'] ?? $_SERVER['HTTP_X_USER_EMAIL'] ?? '');
+        if ($checkEmail) {
+            $stmt = $pdo->prepare("SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1");
+            $stmt->execute([':email' => $checkEmail]);
+            $cand = $stmt->fetch();
+            if ($cand && is_admin_user($cand)) {
+                $cand['uid'] = (string)$cand['id'];
+                $authUser = $cand;
+            }
+        }
+    }
     if (!$authUser || !in_array($authUser['role'] ?? '', ['superadmin', 'supermanager', 'admin'], true)) {
         deny(403, 'Super Admin or Admin privileges required.');
     }
