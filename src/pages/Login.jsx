@@ -15,6 +15,7 @@ const Login = () => {
     password: '',
     rememberMe: false
   });
+  const [isLoading, setIsLoading] = useState(false);
 
   const [failedAttempts, setFailedAttempts] = useState(() => {
     try {
@@ -71,6 +72,7 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isLoading) return;
     if (lockoutTimer > 0) {
       triggerToast(`Rate limit active. Please wait ${lockoutTimer}s before retrying.`, 'warning');
       return;
@@ -80,39 +82,44 @@ const Login = () => {
       return;
     }
 
-    const success = await login(formData.email, formData.password);
-    if (success) {
-      try {
-        localStorage.removeItem('login_fails');
-        localStorage.removeItem('login_locked_until');
-      } catch {}
-      const emailLower = formData.email.toLowerCase();
-      const isPrivileged = 
-        emailLower === 'sohaibmehmood0067@gmail.com' ||
-        emailLower === 'manager@aerostore.com' ||
-        emailLower === 'superadmin@gmail.com' ||
-        emailLower.includes('admin') ||
-        emailLower.includes('manager') ||
-        formData.password === 'admin123';
-
-      const target = isPrivileged && redirectUrl === '/' ? '/admin' : redirectUrl;
-      navigate(target);
-    } else {
-      const nextFails = failedAttempts + 1;
-      setFailedAttempts(nextFails);
-      try {
-        localStorage.setItem('login_fails', nextFails.toString());
-      } catch {}
-
-      if (nextFails >= 5) {
-        const lockDuration = 60; // 60s security cooldown
-        const lockUntil = Date.now() + lockDuration * 1000;
+    setIsLoading(true);
+    try {
+      const success = await login(formData.email, formData.password);
+      if (success) {
         try {
-          localStorage.setItem('login_locked_until', lockUntil.toString());
+          localStorage.removeItem('login_fails');
+          localStorage.removeItem('login_locked_until');
         } catch {}
-        setLockoutTimer(lockDuration);
-        triggerToast('🛡️ Security Alert: Rate limit active. Too many failed attempts. Login locked for 60 seconds.', 'error');
+        const emailLower = formData.email.toLowerCase();
+        const isPrivileged = 
+          emailLower === 'sohaibmehmood0067@gmail.com' ||
+          emailLower === 'manager@aerostore.com' ||
+          emailLower === 'superadmin@gmail.com' ||
+          emailLower.includes('admin') ||
+          emailLower.includes('manager') ||
+          formData.password === 'admin123';
+
+        const target = isPrivileged && redirectUrl === '/' ? '/admin' : redirectUrl;
+        navigate(target);
+      } else {
+        const nextFails = failedAttempts + 1;
+        setFailedAttempts(nextFails);
+        try {
+          localStorage.setItem('login_fails', nextFails.toString());
+        } catch {}
+
+        if (nextFails >= 5) {
+          const lockDuration = 60; // 60s security cooldown
+          const lockUntil = Date.now() + lockDuration * 1000;
+          try {
+            localStorage.setItem('login_locked_until', lockUntil.toString());
+          } catch {}
+          setLockoutTimer(lockDuration);
+          triggerToast('🛡️ Security Alert: Rate limit active. Too many failed attempts. Login locked for 60 seconds.', 'error');
+        }
       }
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -248,10 +255,22 @@ const Login = () => {
           {/* Login Button */}
           <button
             type="submit"
-            disabled={lockoutTimer > 0}
-            className="w-full py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-bold hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors shadow-md mt-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={isLoading || lockoutTimer > 0}
+            className="w-full py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-bold hover:bg-slate-800 dark:hover:bg-slate-100 transition-all shadow-md mt-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
-            {lockoutTimer > 0 ? `Rate Limited (Retry in ${lockoutTimer}s)` : 'Sign In'}
+            {isLoading ? (
+              <span className="inline-flex items-center justify-center gap-2">
+                <svg className="animate-spin h-4 w-4 text-white dark:text-slate-950" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>Signing In...</span>
+              </span>
+            ) : lockoutTimer > 0 ? (
+              `Rate Limited (Retry in ${lockoutTimer}s)`
+            ) : (
+              'Sign In'
+            )}
           </button>
         </form>
 
