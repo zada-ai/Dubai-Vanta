@@ -4,9 +4,11 @@ import { AppProvider } from './context/AppContext';
 import MainLayout from './layouts/MainLayout';
 import ScrollToTop from './components/ScrollToTop';
 
-// Lazy loading all pages for optimal performance
-const Home = lazy(() => import('./pages/Home'));
-const Shop = lazy(() => import('./pages/Shop'));
+// Core pages imported eagerly to prevent any Suspense flashing, blank pages, or chunk loading delays
+import Home from './pages/Home';
+import Shop from './pages/Shop';
+
+// Secondary pages lazy loaded with error recovery
 const ProductDetails = lazy(() => import('./pages/ProductDetails'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));

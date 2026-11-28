@@ -831,16 +831,23 @@ export const AppProvider = ({ children }) => {
     fetch('/api/products')
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && Array.isArray(data.products)) {
-          const enriched = data.products.map((p) => {
-            if (!p.reviews || !Array.isArray(p.reviews) || p.reviews.length === 0) {
-              const summary = getProductRatingSummary(p);
-              return { ...p, rating: summary.rating, reviewsCount: summary.reviewsCount, reviews: summary.reviews };
+        if (data.success && Array.isArray(data.products) && data.products.length > 0) {
+          setProductsList((prev) => {
+            if (prev && prev.length === data.products.length && prev[0]?.id === data.products[0]?.id) {
+              return prev; // Identical, avoid re-rendering entire app
             }
-            return p;
+            const enriched = data.products.map((p) => {
+              if (!p.reviews || !Array.isArray(p.reviews) || p.reviews.length === 0) {
+                const summary = getProductRatingSummary(p);
+                return { ...p, rating: summary.rating, reviewsCount: summary.reviewsCount, reviews: summary.reviews };
+              }
+              return p;
+            });
+            try {
+              localStorage.setItem('products', JSON.stringify(enriched));
+            } catch (_) {}
+            return enriched;
           });
-          setProductsList(enriched);
-          localStorage.setItem('products', JSON.stringify(enriched));
         }
       })
       .catch(() => {});

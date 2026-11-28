@@ -98,8 +98,9 @@ const MainLayout = () => {
       <main className="flex-grow max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-6">
         <Suspense
           fallback={
-            <div className="flex items-center justify-center min-h-[400px]">
-              <div className="w-10 h-10 border-4 border-slate-200 border-t-primary-600 rounded-full animate-spin" />
+            <div className="flex flex-col items-center justify-center min-h-[300px] gap-3">
+              <div className="w-8 h-8 border-3 border-[#35152F]/20 border-t-[#35152F] dark:border-[#D9A441]/20 dark:border-t-[#D9A441] rounded-full animate-spin" />
+              <span className="text-xs font-semibold text-slate-400 tracking-wider">Loading...</span>
             </div>
           }
         >
