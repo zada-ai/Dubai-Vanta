@@ -374,30 +374,40 @@ const Admin = () => {
   const fetchUsers = async () => {
     setIsLoadingUsers(true);
     try {
-      const res = await (authFetch ? authFetch('/api/auth/users') : fetch('/api/auth/users', { credentials: 'include' }));
+      const emailParam = user?.email ? `?admin_email=${encodeURIComponent(user.email)}` : '';
+      const token = accessToken || localStorage.getItem('accessToken');
+      const tokenParam = token ? `${emailParam ? '&' : '?'}access_token=${encodeURIComponent(token)}` : '';
+      const targetUrl = `/api/auth/users${emailParam}${tokenParam}`;
+      const res = await (authFetch ? authFetch(targetUrl) : fetch(targetUrl, { credentials: 'include' }));
       const data = await res.json();
       if (data.success && Array.isArray(data.users)) {
         setDbUsers(data.users);
+      } else if (!data.success && data.message) {
+        console.warn('Could not fetch users:', data.message);
       }
-    } catch (_) {}
+    } catch (err) {
+      console.error('Fetch users error:', err);
+    }
     finally {
       setIsLoadingUsers(false);
     }
   };
 
   useEffect(() => {
-    if (activeTab === 'users' || user?.role === 'superadmin' || user?.role === 'supermanager') {
+    if (activeTab === 'users' || user?.role === 'superadmin' || user?.role === 'supermanager' || user?.role === 'admin') {
       fetchUsers();
     }
-  }, [activeTab, user?.role]);
+  }, [activeTab, user?.role, user?.email]);
 
   const handleChangeRole = async (userId, newRole) => {
     try {
-      const res = await (authFetch ? authFetch(`/api/auth/users/${userId}/role`, {
+      const emailParam = user?.email ? `?admin_email=${encodeURIComponent(user.email)}` : '';
+      const targetUrl = `/api/auth/users/${userId}/role${emailParam}`;
+      const res = await (authFetch ? authFetch(targetUrl, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: newRole })
-      }) : fetch(`/api/auth/users/${userId}/role`, {
+      }) : fetch(targetUrl, {
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -424,9 +434,11 @@ const Admin = () => {
       return;
     }
     try {
-      const res = await (authFetch ? authFetch(`/api/auth/users/${userId}`, {
+      const emailParam = user?.email ? `?admin_email=${encodeURIComponent(user.email)}` : '';
+      const targetUrl = `/api/auth/users/${userId}${emailParam}`;
+      const res = await (authFetch ? authFetch(targetUrl, {
         method: 'DELETE'
-      }) : fetch(`/api/auth/users/${userId}`, {
+      }) : fetch(targetUrl, {
         method: 'DELETE',
         credentials: 'include'
       }));
