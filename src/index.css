@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* dark: utilities follow the site's theme toggle (the .dark class on <html>),
+   not the visitor's operating-system setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   /* Typography: Outfit used across the entire website */
   --font-sans: 'Outfit', system-ui, -apple-system, sans-serif;

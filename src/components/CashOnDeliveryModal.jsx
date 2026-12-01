@@ -115,6 +115,11 @@ const CashOnDeliveryModal = () => {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      triggerToast('Please enter a valid email so we can send your order confirmation and delivery updates.', 'warning');
+      return;
+    }
+
     if (!formData.area.trim()) {
       triggerToast('Please enter your Area / Neighborhood (e.g. Downtown Dubai).', 'warning');
       return;
@@ -326,6 +331,22 @@ const CashOnDeliveryModal = () => {
                 onChange={handleChange}
                 placeholder="+971 55 987 6543"
                 className="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+              />
+            </div>
+
+            {/* Email (order confirmation + status updates) */}
+            <div className="sm:col-span-2">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+                Email (Order Confirmation & Delivery Updates) *
+              </label>
+              <input
+                type="email"
+                name="email"
+                required
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="name@example.com"
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
               />
             </div>
 

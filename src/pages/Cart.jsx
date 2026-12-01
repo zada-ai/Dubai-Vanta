@@ -237,10 +237,12 @@ const Cart = () => {
                 </span>
               </div>
 
-              <div className="flex justify-between">
-                <span>Tax (8%)</span>
-                <span className="text-slate-900 dark:text-white">AED {getTaxAmount().toFixed(2)}</span>
-              </div>
+              {getTaxAmount() > 0 && (
+                <div className="flex justify-between">
+                  <span>Tax (8%)</span>
+                  <span className="text-slate-900 dark:text-white">AED {getTaxAmount().toFixed(2)}</span>
+                </div>
+              )}
             </div>
 
             {/* Grand Total */}

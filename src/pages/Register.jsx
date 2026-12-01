@@ -70,25 +70,22 @@ const Register = () => {
           callback: async (tokenResponse) => {
             if (tokenResponse?.access_token) {
               try {
-                const userInfo = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                  headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+                // The server verifies this token with Google itself
+                const apiRes = await fetch('/api/auth/google', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ accessToken: tokenResponse.access_token })
                 }).then((r) => r.json());
 
-                if (userInfo?.email) {
-                  const apiRes = await fetch('/api/auth/google', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(userInfo)
-                  }).then((r) => r.json());
-
-                  if (apiRes?.success && apiRes.user) {
-                    if (apiRes.accessToken && setAccessToken) setAccessToken(apiRes.accessToken);
-                    localStorage.setItem('user', JSON.stringify(apiRes.user));
-                    triggerToast(`Welcome to Vanta Dubai, ${apiRes.user.name}!`, 'success');
-                    navigate(redirectUrl);
-                    return;
-                  }
+                if (apiRes?.success && apiRes.user) {
+                  if (apiRes.accessToken && setAccessToken) setAccessToken(apiRes.accessToken);
+                  localStorage.setItem('user', JSON.stringify(apiRes.user));
+                  triggerToast(`Welcome to Vanta Dubai, ${apiRes.user.name}!`, 'success');
+                  navigate(redirectUrl);
+                  return;
                 }
+                triggerToast(apiRes?.message || 'Google sign-up failed. Please try again.', 'error');
               } catch (err) {
                 console.error('Google register error:', err);
               }

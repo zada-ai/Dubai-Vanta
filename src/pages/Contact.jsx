@@ -10,7 +10,9 @@ import {
 } from 'react-icons/ri';
 
 const Contact = () => {
-  const { triggerToast, contactInfo, submitContactMessage } = useApp();
+  const { triggerToast, contactInfo, submitContactMessage, pageContent } = useApp();
+  const c = pageContent.contact;
+  const mapQuery = (c.mapLocation || contactInfo.officeAddress || 'Downtown Dubai, UAE').trim();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -23,11 +25,12 @@ const Contact = () => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleContactSubmit = (e) => {
+  const handleContactSubmit = async (e) => {
     e.preventDefault();
     if (formData.name && formData.email && formData.message) {
-      submitContactMessage(formData);
-      setFormData({ name: '', email: '', subject: '', message: '' });
+      // Keep what the visitor typed if sending failed, so they can retry
+      const sent = await submitContactMessage(formData);
+      if (sent) setFormData({ name: '', email: '', subject: '', message: '' });
     } else {
       triggerToast('Please fill out all required fields.', 'warning');
     }
@@ -41,15 +44,15 @@ const Contact = () => {
       {/* Premium Contact Header Banner */}
       <div className="relative overflow-hidden rounded-3xl h-44 md:h-56 flex items-center bg-slate-900 text-white mb-4">
         <img 
-          src="https://images.unsplash.com/photo-1423662055902-3f9e02d26c40?w=1200&auto=format&fit=crop&q=80" 
+          src={c.bannerImage} 
           alt="Contact us support cover" 
           className="absolute inset-0 w-full h-full object-cover opacity-45"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/70 to-transparent" />
         <div className="relative z-10 px-6 md:px-12 text-left">
-          <h1 className="text-3xl md:text-5xl font-black tracking-tight mb-2">Contact Us</h1>
+          <h1 className="text-3xl md:text-5xl font-black tracking-tight mb-2">{c.bannerTitle}</h1>
           <p className="text-xs md:text-sm text-slate-300 max-w-md font-medium leading-relaxed">
-            Have a question or feedback? We would love to hear from you.
+            {c.bannerSubtitle}
           </p>
         </div>
       </div>
@@ -118,7 +121,7 @@ const Contact = () => {
           {/* Google Maps placeholder (using styled iframe) */}
           <div className="h-60 rounded-2xl overflow-hidden shadow-xs border border-slate-200/50 dark:border-slate-800/80 bg-slate-100 dark:bg-slate-900">
             <iframe
-              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3153.5658607147775!2d-122.40871342358172!3d37.77884261198642!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x80858087265cd8bb%3A0x6b5a3e144a2c3a50!2sPine%20St%2C%20San%20Francisco%2C%20CA!5e0!3m2!1sen!2sus!4v1700000000000!5m2!1sen!2sus"
+              src={`https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed`}
               width="100%"
               height="100%"
               style={{ border: 0 }}

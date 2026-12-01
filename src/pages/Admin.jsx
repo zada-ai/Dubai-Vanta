@@ -2,7 +2,14 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Link, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import FeatureIcon, { PRESET_ICONS } from '../components/FeatureIcon';
+import AdminSidebar, { ADMIN_TAB_TITLES } from '../components/AdminSidebar';
+import AdminCoupons from '../components/AdminCoupons';
+import AdminReviews from '../components/AdminReviews';
+import AdminPages from '../components/AdminPages';
 import {
+  RiMenuLine,
+  RiSunLine,
+  RiMoonLine,
   RiDashboardLine,
   RiShoppingBag3Line,
   RiFileList3Line,
@@ -118,13 +125,55 @@ const Admin = () => {
     uploadCategoryImage,
     contactInfo,
     updateContactInfo,
+    pageContent,
+    savePageContent,
     contactMessages,
     deleteContactMessage,
+    fetchContactMessages,
+    markContactMessageRead,
+    deleteOrder,
     socialLinks = [],
     updateSocialLinks,
     resetSocialLinks,
-    defaultSocialLinks = []
+    defaultSocialLinks = [],
+    darkMode,
+    setDarkMode,
+    logout,
+    storeName,
+    storeCoupons = [],
+    saveCoupons
   } = useApp();
+
+  // Mobile sidebar drawer
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  // Reviews moderation (loaded from the server)
+  const [adminReviews, setAdminReviews] = useState([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+
+  const fetchAdminReviews = async () => {
+    setReviewsLoading(true);
+    try {
+      const res = await authFetch('/api/admin/reviews');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && Array.isArray(data.reviews)) setAdminReviews(data.reviews);
+    } catch (_) {
+    } finally {
+      setReviewsLoading(false);
+    }
+  };
+
+  const deleteAdminReview = async (reviewId) => {
+    if (!window.confirm('Delete this review permanently?')) return;
+    try {
+      const res = await authFetch(`/api/reviews/${reviewId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setAdminReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      triggerToast('Review deleted.', 'info');
+    } catch (err) {
+      triggerToast(`Review not deleted: ${err.message}`, 'error');
+    }
+  };
 
   // Social Links Management State
   const [adminSocials, setAdminSocials] = useState(socialLinks || []);
@@ -211,6 +260,13 @@ const Admin = () => {
       fetchOrdersFromApi();
     }
   }, [activeTab]);
+
+  // Inbox + reviews come from the server (also feed the sidebar counts)
+  useEffect(() => {
+    if (!user || isSeoUser) return;
+    fetchContactMessages();
+    fetchAdminReviews();
+  }, [user?.id]);
   const [productSearch, setProductSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState('All');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -377,11 +433,8 @@ const Admin = () => {
   const fetchUsers = async () => {
     setIsLoadingUsers(true);
     try {
-      const emailParam = user?.email ? `?admin_email=${encodeURIComponent(user.email)}` : '';
-      const token = accessToken || localStorage.getItem('accessToken');
-      const tokenParam = token ? `${emailParam ? '&' : '?'}access_token=${encodeURIComponent(token)}` : '';
-      const targetUrl = `/api/auth/users${emailParam}${tokenParam}`;
-      const res = await (authFetch ? authFetch(targetUrl) : fetch(targetUrl, { credentials: 'include' }));
+      // authFetch attaches the login token (header + query param) and retries after a refresh
+      const res = await authFetch('/api/auth/users');
       const data = await res.json();
       if (data.success && Array.isArray(data.users)) {
         setDbUsers(data.users);
@@ -986,7 +1039,7 @@ const Admin = () => {
       isBestSeller: !!prod.isBestSeller,
       isNewArrival: !!prod.isNewArrival,
       chargeDelivery: prod.chargeDelivery !== false,
-      chargeTax: prod.chargeTax !== false
+      chargeTax: prod.chargeTax === true
     });
     setIsEditModalOpen(true);
   };
@@ -1030,7 +1083,7 @@ const Admin = () => {
       isBestSeller: !!editingProduct.isBestSeller,
       isNewArrival: !!editingProduct.isNewArrival,
       chargeDelivery: editingProduct.chargeDelivery !== false,
-      chargeTax: editingProduct.chargeTax !== false
+      chargeTax: editingProduct.chargeTax === true
     });
     setIsEditModalOpen(false);
     setEditingProduct(null);
@@ -1086,10 +1139,27 @@ const Admin = () => {
   const totalProductsCount = productsList?.length || 0;
   const pendingOrders = orders.filter((o) => (o.status || '').toLowerCase() === 'processing').length;
 
+  // Numbers shown next to each sidebar menu item
+  const sidebarCounts = {
+    orders: totalOrdersCount,
+    pendingOrders,
+    products: totalProductsCount,
+    categories: categories?.length || 0,
+    coupons: storeCoupons?.length || 0,
+    heroSlides: heroSlides?.length || 0,
+    features: features?.length || 0,
+    socials: adminSocials.filter((s) => s.enabled !== false).length,
+    blogs: blogsList.length,
+    messages: contactMessages?.length || 0,
+    unreadMessages: (contactMessages || []).filter((m) => !m.isRead && !m.is_read).length,
+    reviews: adminReviews.length,
+    users: dbUsers.length
+  };
+
   // Counts for home display sections
   const featuredCount = (productsList || []).filter((p) => p.isFeatured).length;
   const noDeliveryCount = (productsList || []).filter((p) => p.chargeDelivery === false).length;
-  const noTaxCount = (productsList || []).filter((p) => p.chargeTax === false).length;
+  const noTaxCount = (productsList || []).filter((p) => p.chargeTax !== true).length;
 
   const handleBulkCharge = (field, value) => {
     const label = field === 'chargeDelivery' ? 'delivery charge (AED 15 per item)' : 'tax (8%)';
@@ -1114,7 +1184,7 @@ const Admin = () => {
     if (productBadgeFilter === 'bestsellers') return !!p.isBestSeller;
     if (productBadgeFilter === 'newarrivals') return !!p.isNewArrival;
     if (productBadgeFilter === 'nodelivery') return p.chargeDelivery === false;
-    if (productBadgeFilter === 'notax') return p.chargeTax === false;
+    if (productBadgeFilter === 'notax') return p.chargeTax !== true;
     return true;
   });
 
@@ -1176,7 +1246,7 @@ const Admin = () => {
       isBestSeller: !!newProd.isBestSeller,
       isNewArrival: !!newProd.isNewArrival,
       chargeDelivery: newProd.chargeDelivery !== false,
-      chargeTax: newProd.chargeTax !== false
+      chargeTax: newProd.chargeTax === true
     });
 
     setLinkColorsAdd(false);
@@ -1251,48 +1321,65 @@ const Admin = () => {
   };
 
   return (
-    <div className="py-6 space-y-8 text-left">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
-              user.role === 'superadmin'
-                ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20'
-                : 'bg-primary-500/10 text-primary-600 dark:text-primary-400'
-            }`}>
-              {user.role === 'superadmin' ? '⚡ Super Admin Portal' : 'Admin Portal'}
-            </span>
-            <span className="text-xs text-slate-400 font-medium">Logged in as {user.name}</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-            Store Administration
+    <div className="min-h-screen flex text-left bg-slate-50 dark:bg-[#0f050d]">
+      <AdminSidebar
+        activeTab={activeTab}
+        onSelect={(tab) => { setActiveTab(tab); setIsSidebarOpen(false); }}
+        counts={sidebarCounts}
+        isSeoUser={isSeoUser}
+        canManageUsers={user?.role === 'superadmin' || user?.role === 'supermanager'}
+        user={user}
+        storeLogo={storeLogo}
+        storeName={storeName}
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        onLogout={logout}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top bar */}
+        <header className="sticky top-0 z-30 h-16 flex items-center gap-3 px-4 sm:px-6 lg:px-8 bg-white/90 dark:bg-[#170814]/90 backdrop-blur-md border-b border-slate-200/70 dark:border-white/5">
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(true)}
+            className="lg:hidden p-2 -ml-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+            aria-label="Open menu"
+          >
+            <RiMenuLine className="w-5 h-5" />
+          </button>
+          <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white truncate">
+            {ADMIN_TAB_TITLES[activeTab] || 'Dashboard'}
           </h1>
-        </div>
+          <div className="ml-auto flex items-center gap-2">
+            {!isSeoUser && (
+              <button
+                onClick={() => setIsAddModalOpen(true)}
+                className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer"
+              >
+                <RiAddLine className="w-4 h-4" /> Product
+              </button>
+            )}
+            <button
+              onClick={handleOpenCreateBlog}
+              className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer"
+            >
+              <RiFileTextLine className="w-4 h-4" /> Blog
+            </button>
+            <button
+              type="button"
+              onClick={() => setDarkMode(!darkMode)}
+              className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+              aria-label="Toggle theme"
+              title={darkMode ? 'Light theme' : 'Dark theme'}
+            >
+              {darkMode ? <RiSunLine className="w-5 h-5" /> : <RiMoonLine className="w-5 h-5" />}
+            </button>
+          </div>
+        </header>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold rounded-2xl shadow-sm transition cursor-pointer"
-          >
-            <RiAddLine className="w-4 h-4" /> Add Product
-          </button>
-          <button
-            onClick={handleOpenCreateBlog}
-            className="flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold rounded-2xl shadow-sm transition cursor-pointer"
-          >
-            <RiFileTextLine className="w-4 h-4" /> Write Blog
-          </button>
-          <Link
-            to="/shop"
-            className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold rounded-2xl transition"
-          >
-            View Live Store
-          </Link>
-        </div>
-      </div>
-
+        <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
       {/* Store Logo Management - SVG & Pure Logo Only */}
+      {activeTab === 'branding' && (
       <section className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-900 dark:to-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs">
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
           
@@ -1322,7 +1409,7 @@ const Admin = () => {
                   <img
                     src={storeLogo}
                     alt="Store Logo"
-                    className="h-8 max-h-8 w-auto max-w-[180px] object-contain"
+                    className="h-8 max-h-8 w-auto max-w-[180px] object-contain dark:invert dark:hue-rotate-180"
                   />
                 ) : (
                   <div className="flex items-center gap-2">
@@ -1375,8 +1462,10 @@ const Admin = () => {
           </div>
         </div>
       </section>
+      )}
 
       {/* Stats Cards */}
+      {activeTab === 'overview' && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center justify-between text-slate-400 mb-3">
@@ -1444,169 +1533,8 @@ const Admin = () => {
           </p>
         </div>
       </div>
+      )}
 
-      {/* Tab Switcher */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-        {isSeoUser ? (
-          <>
-            <button
-              onClick={() => setActiveTab('blogs')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'blogs'
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30'
-              }`}
-            >
-              <RiFileTextLine className="w-4 h-4" /> Blogs & Journal ({blogsList.length})
-            </button>
-            <button
-              onClick={() => setActiveTab('seo')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'seo'
-                  ? 'bg-[#35152F] text-[#D9A441] shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiGlobalLine className="w-4 h-4" /> SEO & Meta Tags
-            </button>
-            <button
-              onClick={() => setActiveTab('overview')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'overview'
-                  ? 'bg-[#35152F] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiDashboardLine className="w-4 h-4" /> Overview
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              onClick={() => setActiveTab('overview')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'overview'
-                  ? 'bg-[#35152F] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiDashboardLine className="w-4 h-4" /> Overview
-            </button>
-            <button
-              onClick={() => setActiveTab('orders')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer border ${
-                activeTab === 'orders'
-                  ? 'bg-[#35152F] text-[#D9A441] border-[#D9A441] shadow-md'
-                  : 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20'
-              }`}
-            >
-              <RiFileList3Line className="w-4 h-4 text-[#D9A441]" /> Customer Orders ({totalOrdersCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('products')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'products'
-                  ? 'bg-[#35152F] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiShoppingBag3Line className="w-4 h-4" /> Products ({totalProductsCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('categories')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'categories'
-                  ? 'bg-[#35152F] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiGridFill className="w-4 h-4 text-emerald-500" /> Categories ({categories?.length || 0})
-            </button>
-            <button
-              onClick={() => setActiveTab('hero')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'hero'
-                  ? 'bg-[#35152F] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiLayoutTop2Line className="w-4 h-4" /> Hero Section ({heroSlides?.length || 0})
-            </button>
-            <button
-              onClick={() => setActiveTab('features')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'features'
-                  ? 'bg-[#35152F] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiShieldCheckLine className="w-4 h-4" /> Features Bar ({features?.length || 4})
-            </button>
-            <button
-              onClick={() => setActiveTab('promo')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'promo'
-                  ? 'bg-[#35152F] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiPriceTag3Line className="w-4 h-4 text-violet-500" /> Promo Banner
-            </button>
-            <button
-              onClick={() => setActiveTab('seo')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'seo'
-                  ? 'bg-[#35152F] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiGlobalLine className="w-4 h-4" /> SEO & Meta Tags
-            </button>
-            <button
-              onClick={() => setActiveTab('social')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'social'
-                  ? 'bg-primary-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiShareLine className="w-4 h-4 text-sky-500" /> Social Links ({adminSocials.filter(s => s.enabled !== false).length})
-            </button>
-            <button
-              onClick={() => setActiveTab('blogs')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'blogs'
-                  ? 'bg-amber-600 text-white shadow-xs'
-                  : 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30'
-              }`}
-            >
-              <RiFileTextLine className="w-4 h-4" /> Blogs & Journal ({blogsList.length})
-            </button>
-            <button
-              onClick={() => setActiveTab('messages')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                activeTab === 'messages'
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <RiMailLine className="w-4 h-4 text-sky-500" /> Contact & Inquiries ({contactMessages?.length || 0})
-            </button>
-            {(user?.role === 'superadmin' || user?.role === 'supermanager') && (
-              <button
-                onClick={() => setActiveTab('users')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-                  activeTab === 'users'
-                    ? 'bg-purple-600 text-white shadow-xs'
-                    : 'text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/30'
-                }`}
-              >
-                <RiShieldCheckLine className="w-4 h-4" /> Users & Roles ({dbUsers.length})
-              </button>
-            )}
-          </>
-        )}
-      </div>
 
       {/* TAB CONTENT: OVERVIEW */}
       {activeTab === 'overview' && (
@@ -3850,10 +3778,10 @@ const Admin = () => {
                             {/* Toggle Tax */}
                             <button
                               type="button"
-                              onClick={() => setProductCharge(p.id, 'chargeTax', p.chargeTax === false)}
-                              title={p.chargeTax !== false ? 'Tax 8% is charged. Click to turn OFF' : 'No tax. Click to charge 8% tax'}
+                              onClick={() => setProductCharge(p.id, 'chargeTax', p.chargeTax !== true)}
+                              title={p.chargeTax === true ? 'Tax 8% is charged. Click to turn OFF' : 'No tax. Click to charge 8% tax'}
                               className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-                                p.chargeTax !== false
+                                p.chargeTax === true
                                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 shadow-2xs'
                                   : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 line-through hover:text-emerald-600'
                               }`}
@@ -4116,6 +4044,15 @@ const Admin = () => {
                         <option value="Delivered">Delivered</option>
                         <option value="Cancelled">Cancelled</option>
                       </select>
+                      <button
+                        type="button"
+                        onClick={() => window.confirm(`Delete order ${ord.orderId} permanently? This cannot be undone.`) && deleteOrder(ord.orderId)}
+                        className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                        title="Delete order"
+                        aria-label={`Delete order ${ord.orderId}`}
+                      >
+                        <RiDeleteBin6Line className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -4313,28 +4250,50 @@ const Admin = () => {
                 contactMessages.map((msg) => (
                   <div key={msg.id} className="py-4 flex flex-col sm:flex-row items-start justify-between gap-4">
                     <div className="space-y-1 max-w-2xl">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {!msg.isRead && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#A83E68] text-white text-[10px] font-black uppercase">New</span>
+                        )}
                         <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{msg.name}</span>
-                        <span className="text-xs text-primary-600 dark:text-primary-400 font-semibold font-mono">
+                        <a href={`mailto:${msg.email}`} className="text-xs text-primary-600 dark:text-primary-400 font-semibold font-mono hover:underline">
                           &lt;{msg.email}&gt;
-                        </span>
+                        </a>
+                        {msg.phone && <span className="text-xs text-slate-400 font-mono">{msg.phone}</span>}
                       </div>
                       <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{msg.subject}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/50 dark:border-slate-800/50">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-200/50 dark:border-slate-800/50 whitespace-pre-line">
                         {msg.message}
                       </p>
                       <p className="text-[10px] text-slate-400">
                         Received: {new Date(msg.createdAt || Date.now()).toLocaleString()}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteContactMessage(msg.id)}
-                      className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer self-start sm:self-center"
-                      title="Delete message"
-                    >
-                      <RiDeleteBin6Line className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1 self-start sm:self-center">
+                      <a
+                        href={`mailto:${msg.email}?subject=${encodeURIComponent('Re: ' + (msg.subject || 'Your message to Vanta Dubai'))}`}
+                        onClick={() => !msg.isRead && markContactMessageRead(msg.id, true)}
+                        className="px-3 py-2 rounded-xl text-xs font-bold text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-950/30 transition"
+                        title="Reply by email"
+                      >
+                        Reply
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => markContactMessageRead(msg.id, !msg.isRead)}
+                        className="px-3 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                        title={msg.isRead ? 'Mark as unread' : 'Mark as read'}
+                      >
+                        {msg.isRead ? 'Unread' : 'Read'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => window.confirm('Delete this message permanently?') && deleteContactMessage(msg.id)}
+                        className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                        title="Delete message"
+                      >
+                        <RiDeleteBin6Line className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -4780,6 +4739,32 @@ const Admin = () => {
           </div>
         </div>
       )}
+
+        {activeTab === 'pages' && !isSeoUser && (
+          <AdminPages
+            pageContent={pageContent}
+            savePageContent={savePageContent}
+            contactInfo={contactInfo}
+            updateContactInfo={updateContactInfo}
+            authFetch={authFetch}
+            triggerToast={triggerToast}
+          />
+        )}
+
+        {activeTab === 'coupons' && !isSeoUser && (
+          <AdminCoupons coupons={storeCoupons} onSave={saveCoupons} triggerToast={triggerToast} />
+        )}
+
+        {activeTab === 'reviews' && !isSeoUser && (
+          <AdminReviews
+            reviews={adminReviews}
+            loading={reviewsLoading}
+            onDelete={deleteAdminReview}
+            onRefresh={fetchAdminReviews}
+          />
+        )}
+        </main>
+      </div>
 
       {/* CREATE / EDIT BLOG MODAL */}
       {blogModalOpen && (
@@ -5598,13 +5583,13 @@ const Admin = () => {
                     </span>
                   </label>
                   <label className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition ${
-                    newProd.chargeTax !== false
+                    newProd.chargeTax === true
                       ? 'border-emerald-500 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
                   }`}>
                     <input
                       type="checkbox"
-                      checked={newProd.chargeTax !== false}
+                      checked={newProd.chargeTax === true}
                       onChange={(e) => setNewProd({ ...newProd, chargeTax: e.target.checked })}
                       className="rounded text-emerald-500 focus:ring-emerald-400"
                     />
@@ -6145,13 +6130,13 @@ const Admin = () => {
                     </span>
                   </label>
                   <label className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition ${
-                    editingProduct.chargeTax !== false
+                    editingProduct.chargeTax === true
                       ? 'border-emerald-500 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
                   }`}>
                     <input
                       type="checkbox"
-                      checked={editingProduct.chargeTax !== false}
+                      checked={editingProduct.chargeTax === true}
                       onChange={(e) => setEditingProduct({ ...editingProduct, chargeTax: e.target.checked })}
                       className="rounded text-emerald-500 focus:ring-emerald-400"
                     />

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { coupons, products, categories as defaultCategories, testimonials as defaultTestimonials } from '../data/mockData';
 import { getProductRatingSummary } from '../utils/reviewsGenerator';
+import { mergePageContent } from '../data/pageContentDefaults';
 
 const AppContext = createContext();
 
@@ -478,19 +479,13 @@ export const AppProvider = ({ children }) => {
       defaultHeaders['Authorization'] = `Bearer ${token}`;
       defaultHeaders['X-Access-Token'] = token;
     }
-    if (user?.email) {
-      defaultHeaders['X-User-Email'] = user.email;
-    }
 
-    // Attach token and user email as query params to guarantee they bypass any proxy/Apache header stripping
+    // Attach the token as a query param too, in case a proxy strips the Authorization header
     let finalUrl = url;
     try {
       const parsedUrl = new URL(finalUrl, window.location.origin);
       if (token && !parsedUrl.searchParams.has('access_token')) {
         parsedUrl.searchParams.set('access_token', token);
-      }
-      if (user?.email && !parsedUrl.searchParams.has('admin_email')) {
-        parsedUrl.searchParams.set('admin_email', user.email);
       }
       finalUrl = parsedUrl.pathname + parsedUrl.search;
     } catch (_) {}
@@ -515,7 +510,6 @@ export const AppProvider = ({ children }) => {
         try {
           const retryUrl = new URL(url, window.location.origin);
           retryUrl.searchParams.set('access_token', newToken);
-          if (user?.email) retryUrl.searchParams.set('admin_email', user.email);
           finalUrl = retryUrl.pathname + retryUrl.search;
         } catch (_) {}
         response = await fetch(finalUrl, finalOptions);
@@ -842,6 +836,15 @@ export const AppProvider = ({ children }) => {
             setPromoBanner(data.settings.promoBanner);
             localStorage.setItem('promoBanner', JSON.stringify(data.settings.promoBanner));
           }
+          if (Array.isArray(data.settings.coupons)) {
+            setStoreCoupons(data.settings.coupons);
+          }
+          if (data.settings.pageContent && typeof data.settings.pageContent === 'object') {
+            setPageContent(mergePageContent(data.settings.pageContent));
+          }
+          if (data.settings.contactInfo && typeof data.settings.contactInfo === 'object') {
+            setContactInfo((prev) => ({ ...prev, ...data.settings.contactInfo }));
+          }
           if (data.settings.socialLinks && Array.isArray(data.settings.socialLinks)) {
             const sanitized = data.settings.socialLinks.filter((s) => s.platform !== 'twitter' && s.id !== 'twitter');
             setSocialLinks(sanitized);
@@ -880,7 +883,7 @@ export const AppProvider = ({ children }) => {
             const signature = (list) =>
               list
                 .map((p) =>
-                  [p.id, p.name, p.price, p.discountPrice, p.stock, p.image, p.chargeDelivery !== false, p.chargeTax !== false, !!p.isFeatured, !!p.isBestSeller, !!p.isNewArrival].join('|')
+                  [p.id, p.name, p.price, p.discountPrice, p.stock, p.image, p.chargeDelivery !== false, p.chargeTax === true, !!p.isFeatured, !!p.isBestSeller, !!p.isNewArrival].join('|')
                 )
                 .join(';');
             if (prev && prev.length === data.products.length && signature(prev) === signature(data.products)) {
@@ -954,7 +957,7 @@ export const AppProvider = ({ children }) => {
     });
 
     try {
-      await fetch('/api/categories', {
+      await authFetch('/api/categories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newCategory)
@@ -975,7 +978,7 @@ export const AppProvider = ({ children }) => {
     });
 
     try {
-      await fetch(`/api/categories/${catId}`, { method: 'DELETE' });
+      await authFetch(`/api/categories/${catId}`, { method: 'DELETE' });
     } catch (_) {}
 
     triggerToast('Category deleted.', 'info');
@@ -991,7 +994,7 @@ export const AppProvider = ({ children }) => {
     });
 
     try {
-      await fetch('/api/categories', {
+      await authFetch('/api/categories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: catId, ...updatedFields })
@@ -1019,61 +1022,145 @@ export const AppProvider = ({ children }) => {
     return defaultContactInfo;
   });
 
-  const updateContactInfo = (newInfo) => {
-    setContactInfo((prev) => {
-      const updated = { ...prev, ...newInfo };
-      localStorage.setItem('contactInfo', JSON.stringify(updated));
-      return updated;
-    });
-    triggerToast('Contact details updated successfully!', 'success');
+  // Saved on the server so every visitor sees it (not only this browser)
+  const updateContactInfo = async (newInfo) => {
+    const previous = contactInfo;
+    const updated = { ...contactInfo, ...newInfo };
+    setContactInfo(updated);
+    localStorage.setItem('contactInfo', JSON.stringify(updated));
+    try {
+      const res = await authFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contactInfo: updated })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      triggerToast('Contact details saved. Live for all visitors.', 'success');
+    } catch (err) {
+      setContactInfo(previous);
+      localStorage.setItem('contactInfo', JSON.stringify(previous));
+      triggerToast(`Contact details not saved: ${err.message}`, 'error');
+    }
+  };
+
+  // About / FAQ / Contact page text, edited in Admin > Pages (settings "pageContent")
+  const [pageContent, setPageContent] = useState(() => mergePageContent(null));
+
+  // page: 'about' | 'faq' | 'contact'; data replaces that page's saved content
+  const savePageContent = async (page, data) => {
+    const previous = pageContent;
+    const next = { ...pageContent, [page]: { ...pageContent[page], ...data } };
+    setPageContent(next);
+    try {
+      const res = await authFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pageContent: next })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      triggerToast('Page saved. Live for all visitors.', 'success');
+      return true;
+    } catch (err) {
+      setPageContent(previous);
+      triggerToast(`Page not saved: ${err.message}`, 'error');
+      return false;
+    }
   };
 
   // Contact Messages / Inquiries State (Routed to Super Admin)
-  const [contactMessages, setContactMessages] = useState(() => {
-    const saved = localStorage.getItem('contactMessages');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      } catch (_) {}
-    }
-    return [
-      {
-        id: 'MSG-101',
-        name: 'Mohammed Al-Falasi',
-        email: 'mohammed.falasi@example.ae',
-        subject: 'Bulk Luxury Order Inquiry',
-        message: 'Looking to purchase 15 units of AeroSound Max for our Dubai office executive suite. Can you provide custom invoices?',
-        createdAt: new Date(Date.now() - 3600000 * 24).toISOString()
-      }
-    ];
-  });
+  // Contact form messages live in the database; the admin inbox loads them from the server.
+  const [contactMessages, setContactMessages] = useState([]);
 
-  const submitContactMessage = (msgData) => {
-    const newMsg = {
-      id: 'MSG-' + Date.now(),
-      name: msgData.name || '',
-      email: msgData.email || '',
-      subject: msgData.subject || 'Customer Inquiry',
-      message: msgData.message || '',
-      createdAt: new Date().toISOString()
-    };
-    setContactMessages((prev) => {
-      const updated = [newMsg, ...prev];
-      localStorage.setItem('contactMessages', JSON.stringify(updated));
-      return updated;
-    });
-    triggerToast('Thank you! Your message has been sent to our Super Admin.', 'success');
-    return newMsg;
+  // Returns true when the server stored the message
+  const submitContactMessage = async (msgData) => {
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: msgData.name || '',
+          email: msgData.email || '',
+          phone: msgData.phone || '',
+          subject: msgData.subject || 'Customer Inquiry',
+          message: msgData.message || ''
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+      triggerToast('Thank you! Your message has been sent. We will get back to you soon.', 'success');
+      return true;
+    } catch (err) {
+      triggerToast(`Message not sent: ${err.message}`, 'error');
+      return false;
+    }
   };
 
-  const deleteContactMessage = (msgId) => {
-    setContactMessages((prev) => {
-      const updated = prev.filter((m) => m.id !== msgId);
-      localStorage.setItem('contactMessages', JSON.stringify(updated));
-      return updated;
-    });
-    triggerToast('Message deleted.', 'info');
+  const fetchContactMessages = async () => {
+    try {
+      const res = await authFetch('/api/contact');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && Array.isArray(data.messages)) setContactMessages(data.messages);
+    } catch (_) {}
+  };
+
+  const markContactMessageRead = async (msgId, isRead = true) => {
+    setContactMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, isRead } : m)));
+    try {
+      await authFetch(`/api/contact/${msgId}/read`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isRead })
+      });
+    } catch (_) {}
+  };
+
+  const deleteContactMessage = async (msgId) => {
+    try {
+      const res = await authFetch(`/api/contact/${msgId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setContactMessages((prev) => prev.filter((m) => m.id !== msgId));
+      triggerToast('Message deleted.', 'info');
+    } catch (err) {
+      triggerToast(`Message not deleted: ${err.message}`, 'error');
+    }
+  };
+
+  // Admin: remove an order completely
+  const deleteOrder = async (orderId) => {
+    try {
+      const res = await authFetch(`/api/orders/${orderId}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+      setOrders((prev) => prev.filter((o) => o.orderId !== orderId));
+      triggerToast(`Order ${orderId} deleted.`, 'info');
+      return true;
+    } catch (err) {
+      triggerToast(`Order not deleted: ${err.message}`, 'error');
+      return false;
+    }
+  };
+
+  // Coupons: managed in Admin > Coupons and stored in settings ("coupons").
+  // Until the admin saves a list, the built-in starter coupons apply.
+  const [storeCoupons, setStoreCoupons] = useState(coupons);
+
+  const saveCoupons = async (list) => {
+    const previous = storeCoupons;
+    setStoreCoupons(list);
+    try {
+      const res = await authFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ coupons: list })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      triggerToast('Coupons saved.', 'success');
+      return true;
+    } catch (err) {
+      setStoreCoupons(previous);
+      triggerToast(`Coupons not saved: ${err.message}`, 'error');
+      return false;
+    }
   };
 
   const uploadLogo = async (file) => {
@@ -1776,7 +1863,9 @@ export const AppProvider = ({ children }) => {
   };
 
   const applyCoupon = (code) => {
-    const coupon = coupons.find((c) => c.code.toUpperCase() === code.toUpperCase());
+    const coupon = storeCoupons.find(
+      (c) => c.active !== false && String(c.code).toUpperCase() === String(code).trim().toUpperCase()
+    );
     if (!coupon) {
       triggerToast('Invalid coupon code.', 'error');
       return false;
@@ -1824,7 +1913,7 @@ export const AppProvider = ({ children }) => {
     const source = live || item;
     return {
       delivery: source.chargeDelivery !== false,
-      tax: source.chargeTax !== false
+      tax: source.chargeTax === true
     };
   };
 
@@ -2198,9 +2287,16 @@ export const AppProvider = ({ children }) => {
         uploadCategoryImage,
         contactInfo,
         updateContactInfo,
+        pageContent,
+        savePageContent,
         contactMessages,
         submitContactMessage,
         deleteContactMessage,
+        fetchContactMessages,
+        markContactMessageRead,
+        deleteOrder,
+        storeCoupons,
+        saveCoupons,
         addProduct,
         updateProduct,
         deleteProduct,

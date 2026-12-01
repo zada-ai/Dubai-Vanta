@@ -28,3 +28,6 @@ config.bat
 # Local symlink to storage/uploads (created per machine)
 public/uploads
 
+
+# Server-side rate-limit cache
+storage/cache/

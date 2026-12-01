@@ -173,7 +173,7 @@ const Footer = () => {
                     <img
                       src={storeLogo}
                       alt="Store Logo"
-                      className="h-8 max-h-8 w-auto max-w-[160px] object-contain"
+                      className="h-8 max-h-8 w-auto max-w-[160px] object-contain dark:invert dark:hue-rotate-180"
                     />
                   ) : (
                     <div className="flex items-center gap-2">
@@ -310,9 +310,24 @@ const Footer = () => {
           className="relative border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-950/50 py-6 transition-colors duration-200"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-xs text-slate-400 dark:text-slate-500 font-medium">
-              &copy; {new Date().getFullYear()} VANTA DUBAI. All rights reserved.
-            </p>
+            <div className="flex flex-col items-center sm:items-start gap-1">
+              <p className="text-xs text-slate-400 dark:text-slate-500 font-medium">
+                &copy; {new Date().getFullYear()} VANTA DUBAI. All rights reserved.
+              </p>
+              <p className="text-xs text-slate-400 dark:text-slate-500 font-medium">
+                Website Developed by{' '}
+                <a
+                  href="https://skylogicinnovation.com/"
+                  target="_blank"
+                  rel="noopener"
+                  title="Sky Logic Innovation"
+                  aria-label="Website Developed by Sky Logic Innovation"
+                  className="font-semibold text-slate-500 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-400 underline-offset-2 hover:underline transition-colors"
+                >
+                  Sky Logic Innovation
+                </a>
+              </p>
+            </div>
             <div className="flex items-center gap-4 text-xs font-semibold text-slate-400 dark:text-slate-500">
               <Link to="/faq" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Privacy Policy</Link>
               <span>•</span>

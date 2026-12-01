@@ -196,7 +196,7 @@ const Navbar = () => {
                   src={resolvedLogo}
                   alt={storeName || "Store Logo"}
                   onError={() => setLogoError(true)}
-                  className="h-7 sm:h-8 w-auto max-w-[100px] sm:max-w-[150px] object-contain"
+                  className="h-7 sm:h-8 w-auto max-w-[100px] sm:max-w-[150px] object-contain dark:invert dark:hue-rotate-180"
                 />
               ) : (
                 <div className="flex items-center gap-1.5 sm:gap-2">

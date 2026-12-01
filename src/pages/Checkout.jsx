@@ -135,6 +135,11 @@ const Checkout = () => {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((shippingDetails.email || '').trim())) {
+      triggerToast('Please enter a valid email so we can send your order confirmation and delivery updates.', 'warning');
+      return;
+    }
+
     if (!shippingDetails.area.trim()) {
       triggerToast('Please enter your Area / Neighborhood (e.g. Downtown Dubai).', 'warning');
       return;
@@ -266,11 +271,12 @@ const Checkout = () => {
               {/* Email Address */}
               <div className="flex flex-col gap-1 sm:col-span-2">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Email Address (For Invoice & Order Tracking)
+                  Email Address (Order Confirmation & Delivery Updates) *
                 </label>
                 <input
                   type="email"
                   name="email"
+                  required
                   value={shippingDetails.email}
                   onChange={handleInputChange}
                   placeholder="name@example.com"
@@ -636,10 +642,12 @@ const Checkout = () => {
                 </span>
               </div>
 
-              <div className="flex justify-between">
-                <span>Tax (8%)</span>
-                <span className="text-slate-900 dark:text-white">AED {getTaxAmount().toFixed(2)}</span>
-              </div>
+              {getTaxAmount() > 0 && (
+                <div className="flex justify-between">
+                  <span>Tax (8%)</span>
+                  <span className="text-slate-900 dark:text-white">AED {getTaxAmount().toFixed(2)}</span>
+                </div>
+              )}
 
               <div className="flex justify-between text-xs pt-1">
                 <span className="text-slate-500">Payment</span>

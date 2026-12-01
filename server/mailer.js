@@ -21,6 +21,12 @@ export function getTransporter() {
   });
 }
 
+// Public address used in email links: SITE_URL when it is a real domain, else the live domain
+function publicSiteUrl() {
+  const url = String(process.env.SITE_URL || '').trim().replace(/\/+$/, '');
+  return url && !/localhost|127\.0\.0\.1/.test(url) ? url : 'https://www.vantadubai.com';
+}
+
 export function buildOrderHtml({ orderId, customerName, customerEmail, customerPhone, shippingAddress, items, totalAmount, paymentMethod, isForAdmin }) {
   const itemList = Array.isArray(items) ? items : [];
   const itemsHtml = itemList.map((item, idx) => `
@@ -105,7 +111,7 @@ export function buildOrderHtml({ orderId, customerName, customerEmail, customerP
           </div>
         ` : `
           <div style="margin-top: 24px; text-align: center;">
-            <a href="https://forestgreen-bison-920236.hostingersite.com/admin/orders" style="display: inline-block; background: #35152F; color: #D9A441; padding: 12px 24px; border-radius: 10px; font-weight: bold; text-decoration: none; font-size: 14px;">
+            <a href="${publicSiteUrl()}/admin" style="display: inline-block; background: #35152F; color: #D9A441; padding: 12px 24px; border-radius: 10px; font-weight: bold; text-decoration: none; font-size: 14px;">
               View in Admin Dashboard &rarr;
             </a>
           </div>

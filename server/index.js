@@ -30,6 +30,13 @@ import {
   createOrderInDb,
   updateOrderStatusInDb,
   setProductChargeFlags,
+  deleteOrderInDb,
+  getAllReviewsForAdmin,
+  deleteReviewInDb,
+  createContactMessage,
+  getContactMessages,
+  setContactMessageRead,
+  deleteContactMessageInDb,
   getAllCategories,
   createCategoryInDb,
   deleteCategoryInDb,
@@ -382,12 +389,45 @@ app.get('/api/health', (req, res) => {
 // ==========================================
 // 2. Authentication API (JWT + httpOnly Refresh Token)
 // ==========================================
-app.post('/api/auth/google', async (req, res) => {
+// Verify a Google OAuth access token with Google and return the verified profile.
+// Never trust an email sent by the browser: anyone could claim to be the admin.
+async function verifyGoogleAccessToken(accessToken) {
+  const allowedClientIds = [process.env.GOOGLE_CLIENT_ID, process.env.VITE_GOOGLE_CLIENT_ID].filter(Boolean);
+  if (allowedClientIds.length === 0) throw new Error('Google sign-in is not configured on the server.');
+
+  const infoRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`);
+  const info = await infoRes.json().catch(() => ({}));
+  if (!infoRes.ok || info.error) throw new Error('Invalid or expired Google token.');
+  // The token must have been issued to OUR app, not to some other website's Google client
+  if (!allowedClientIds.includes(info.aud) && !allowedClientIds.includes(info.azp)) {
+    throw new Error('Google token was not issued for this website.');
+  }
+
+  const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  const profile = await profileRes.json().catch(() => ({}));
+  if (!profileRes.ok || !profile.email) throw new Error('Could not read the Google profile.');
+  if (profile.email_verified === false || profile.email_verified === 'false') {
+    throw new Error('Your Google email address is not verified.');
+  }
+  return profile;
+}
+
+app.post('/api/auth/google', authLimiter, async (req, res) => {
   try {
-    const { email, name, picture, sub } = req.body;
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email is required from Google.' });
+    const googleToken = req.body?.accessToken;
+    if (typeof googleToken !== 'string' || !googleToken) {
+      return res.status(400).json({ success: false, message: 'Google access token is required.' });
     }
+
+    let profile;
+    try {
+      profile = await verifyGoogleAccessToken(googleToken);
+    } catch (err) {
+      return res.status(401).json({ success: false, message: err.message });
+    }
+    const { email, name, picture } = profile;
 
     let user = await getUserByEmail(email);
     if (!user) {
@@ -1179,6 +1219,98 @@ app.put('/api/orders/:id/status', requireAdmin, async (req, res) => {
     }
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+// Admin: remove an order completely
+app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
+  try {
+    const removed = await deleteOrderInDb(req.params.id);
+    if (!removed) return res.status(404).json({ success: false, message: 'Order not found.' });
+    res.json({ success: true, message: 'Order deleted.' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ==========================================
+// Reviews moderation (admin)
+// ==========================================
+app.get('/api/admin/reviews', requireAdmin, async (req, res) => {
+  try {
+    res.json({ success: true, reviews: await getAllReviewsForAdmin() });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.delete('/api/reviews/:id', requireAdmin, async (req, res) => {
+  try {
+    const removed = await deleteReviewInDb(req.params.id);
+    if (!removed) return res.status(404).json({ success: false, message: 'Review not found.' });
+    res.json({ success: true, message: 'Review deleted.' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// ==========================================
+// Contact form messages (public submit, admin inbox)
+// ==========================================
+const contactLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: true,
+  message: { success: false, message: 'Too many messages. Please try again later.' }
+});
+
+app.post('/api/contact', contactLimiter, async (req, res) => {
+  try {
+    const clean = (v, max) => String(v ?? '').trim().slice(0, max);
+    const name = clean(req.body?.name, 255);
+    const email = clean(req.body?.email, 191);
+    const message = clean(req.body?.message, 5000);
+    if (!name || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, message: 'Please enter your name, a valid email and a message.' });
+    }
+    const id = await createContactMessage({
+      name,
+      email,
+      phone: clean(req.body?.phone, 50),
+      subject: clean(req.body?.subject, 255),
+      message
+    });
+    res.status(201).json({ success: true, id });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.get('/api/contact', requireAdmin, async (req, res) => {
+  try {
+    res.json({ success: true, messages: await getContactMessages() });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.put('/api/contact/:id/read', requireAdmin, async (req, res) => {
+  try {
+    await setContactMessageRead(req.params.id, req.body?.isRead !== false);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+app.delete('/api/contact/:id', requireAdmin, async (req, res) => {
+  try {
+    const removed = await deleteContactMessageInDb(req.params.id);
+    if (!removed) return res.status(404).json({ success: false, message: 'Message not found.' });
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
   }
 });
 

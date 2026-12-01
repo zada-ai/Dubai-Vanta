@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
-import { faqs } from '../data/mockData';
+import { useApp } from '../context/AppContext';
+import { FAQ_CATEGORIES } from '../data/pageContentDefaults';
 import Breadcrumb from '../components/Breadcrumb';
 import { RiArrowDownSLine, RiArrowUpSLine, RiQuestionLine } from 'react-icons/ri';
 
 const FAQ = () => {
+  const { pageContent } = useApp();
+  const c = pageContent.faq;
+  const faqs = Array.isArray(c.items) ? c.items : [];
   const [openFaqId, setOpenFaqId] = useState(null);
 
   const toggleFaq = (id) => {
@@ -11,12 +15,7 @@ const FAQ = () => {
   };
 
   // Group FAQs by category
-  const categories = {
-    shipping: 'Shipping & Delivery',
-    returns: 'Returns & Exchanges',
-    payments: 'Billing & Payments',
-    warranty: 'Warranty & Support'
-  };
+  const categories = FAQ_CATEGORIES;
 
   const getFaqsByCategory = (cat) => {
     return faqs.filter((faq) => faq.category === cat);
@@ -30,15 +29,15 @@ const FAQ = () => {
         {/* Premium FAQ Header Banner */}
         <div className="relative overflow-hidden rounded-3xl h-44 md:h-56 flex items-center bg-slate-900 text-white mb-4">
           <img 
-            src="https://images.unsplash.com/photo-1557200134-90327ee9fafa?w=1200&auto=format&fit=crop&q=80" 
+            src={c.bannerImage} 
             alt="FAQ support cover" 
             className="absolute inset-0 w-full h-full object-cover opacity-45"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/70 to-transparent" />
           <div className="relative z-10 px-6 md:px-12 text-left">
-            <h1 className="text-3xl md:text-5xl font-black tracking-tight mb-2">Help Center</h1>
+            <h1 className="text-3xl md:text-5xl font-black tracking-tight mb-2">{c.bannerTitle}</h1>
             <p className="text-xs md:text-sm text-slate-300 max-w-md font-medium leading-relaxed">
-              Find answers to common questions about orders, shipping, and return policies.
+              {c.bannerSubtitle}
             </p>
           </div>
         </div>
@@ -50,9 +49,9 @@ const FAQ = () => {
         <div className="lg:col-span-4 flex flex-col gap-4">
           <div className="p-6 bg-slate-50 dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-800/80 rounded-2xl">
             <RiQuestionLine className="w-10 h-10 text-primary-600 mb-4" />
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Still Need Help?</h3>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">{c.helpTitle}</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-6">
-              If you can't find what you are looking for in our FAQ catalog, please send us a direct message on our contact page.
+              {c.helpText}
             </p>
             <a
               href="/contact"
@@ -100,7 +99,7 @@ const FAQ = () => {
                         {isOpen && (
                           <div className="px-5 pb-5 border-t border-slate-100 dark:border-slate-850 pt-4 bg-slate-50/50 dark:bg-slate-950/10">
                             <p className="text-xs md:text-sm text-slate-600 dark:text-slate-400 leading-relaxed font-medium">
-                              {faq.answer}
+                              <span className="whitespace-pre-line">{faq.answer}</span>
                             </p>
                           </div>
                         )}

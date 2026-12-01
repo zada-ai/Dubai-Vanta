@@ -49,7 +49,7 @@ const MainLayout = () => {
         ? `Checkout | ${storeName || 'Vanta Dubai'}`
         : path === '/orders'
         ? `My Orders | ${storeName || 'Vanta Dubai'}`
-        : path === '/admin'
+        : path.startsWith('/admin')
         ? `Admin Dashboard | ${storeName || 'Vanta Dubai'}`
         : `${storeName || 'Vanta Dubai'} | Handcrafted Luxury`
     );
@@ -88,6 +88,25 @@ const MainLayout = () => {
     setMetaTag('name', 'twitter:description', activeOgDesc);
     setMetaTag('name', 'twitter:image', activeOgImage);
   }, [location.pathname, seoSettings, storeName]);
+
+  const loadingFallback = (
+    <div className="flex flex-col items-center justify-center min-h-[300px] gap-3">
+      <div className="w-8 h-8 border-3 border-[#35152F]/20 border-t-[#35152F] dark:border-[#D9A441]/20 dark:border-t-[#D9A441] rounded-full animate-spin" />
+      <span className="text-xs font-semibold text-slate-400 tracking-wider">Loading...</span>
+    </div>
+  );
+
+  // The admin panel has its own full-screen layout (sidebar + top bar): no shop header/footer/chat
+  if (location.pathname.startsWith('/admin')) {
+    return (
+      <div className="min-h-screen w-full">
+        <Suspense fallback={loadingFallback}>
+          <Outlet />
+        </Suspense>
+        <ToastContainer />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col min-h-screen relative overflow-x-hidden w-full max-w-full">

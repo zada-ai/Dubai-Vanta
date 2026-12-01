@@ -294,6 +294,91 @@ try {
     error_log('[api.php] blogs table init/cleanup notice: ' . $e->getMessage());
 }
 
+// Per-product checkout switches (same columns as the Node server): delivery on, tax off by default.
+// Plus a one-time switch (Dec 2026) turning tax off on every existing product; the marker in
+// settings stops it from undoing later admin choices.
+try {
+    $done = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_tax_off_2026_12' LIMIT 1")->fetchColumn();
+    if (!$done) {
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN charge_delivery TINYINT(1) NOT NULL DEFAULT 1"); } catch (Throwable $e) {}
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN charge_tax TINYINT(1) NOT NULL DEFAULT 0"); } catch (Throwable $e) {}
+        try { $pdo->exec("ALTER TABLE products ALTER COLUMN charge_tax SET DEFAULT 0"); } catch (Throwable $e) {}
+        $pdo->exec("UPDATE products SET charge_tax = 0");
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_tax_off_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] charge columns / tax-off notice: ' . $e->getMessage());
+}
+
+// Customer email for an order status change (mirrors server/mailer.js buildOrderStatusHtml)
+function build_status_email_html($orderId, $customerName, $items, $total, $status) {
+    $e = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
+    $messages = [
+        'Processing' => ['🕒', 'Your order is being prepared', 'We are preparing your order for dispatch. We will let you know as soon as it is on its way.'],
+        'Shipped'    => ['🚚', 'Your order is on its way', 'Your order has been handed to our courier. The rider will call or WhatsApp you before delivery.'],
+        'Delivered'  => ['✅', 'Your order has been delivered', 'Your order has been delivered. Thank you for shopping with Vanta Dubai. We hope you love it!'],
+        'Cancelled'  => ['❌', 'Your order has been cancelled', 'Your order has been cancelled. If you did not request this, or have any questions, just reply to this email.'],
+    ];
+    [$emoji, $title, $text] = $messages[$status] ?? ['📦', 'Your order status is now: ' . $status, 'Your order status has been updated.'];
+    $rows = '';
+    foreach ((array)$items as $item) {
+        $rows .= '<tr style="border-bottom:1px solid #f1ece4;"><td style="padding:10px 8px;font-size:14px;">' . $e($item['name'] ?? 'Product')
+            . '</td><td style="padding:10px 8px;font-size:14px;text-align:center;">' . (int)($item['quantity'] ?? 1) . '</td></tr>';
+    }
+    $table = $rows ? '<table style="width:100%;border-collapse:collapse;margin-bottom:20px;"><thead><tr style="border-bottom:2px solid #35152F;text-align:left;"><th style="padding:8px;font-size:11px;text-transform:uppercase;">Item</th><th style="padding:8px;font-size:11px;text-transform:uppercase;text-align:center;">Qty</th></tr></thead><tbody>' . $rows . '</tbody></table>' : '';
+    return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' . $e($title) . '</title></head>'
+        . '<body style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#f7f5f1;margin:0;padding:24px;color:#35152F;">'
+        . '<div style="max-width:620px;margin:0 auto;background:#fff;border-radius:20px;overflow:hidden;border:1px solid #e7ded2;">'
+        . '<div style="background:linear-gradient(135deg,#35152F 0%,#A83E68 50%,#D9A441 100%);padding:32px 24px;text-align:center;color:#fff;">'
+        . '<h1 style="margin:0;font-size:24px;font-weight:900;letter-spacing:2px;">VANTA DUBAI</h1>'
+        . '<p style="margin:8px 0 0 0;font-size:14px;">' . $emoji . ' ' . $e($title) . '</p></div>'
+        . '<div style="padding:28px 24px;">'
+        . '<p style="margin:0 0 12px 0;font-size:15px;">Hi ' . $e($customerName ?: 'there') . ',</p>'
+        . '<p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#475569;">' . $e($text) . '</p>'
+        . '<div style="background:#fbf9f6;border-radius:12px;padding:16px;margin-bottom:24px;border:1px solid #eee7dd;">'
+        . '<p style="margin:0;font-size:11px;font-weight:bold;text-transform:uppercase;color:#A83E68;">Order Reference</p>'
+        . '<p style="margin:2px 0 10px 0;font-size:18px;font-weight:bold;font-family:monospace;">#' . $e($orderId) . '</p>'
+        . '<p style="margin:0;font-size:11px;font-weight:bold;text-transform:uppercase;color:#A83E68;">Status</p>'
+        . '<p style="margin:2px 0 0 0;font-size:16px;font-weight:bold;">' . $e($status) . '</p></div>'
+        . $table
+        . '<div style="border-top:2px solid #35152F;padding-top:14px;text-align:right;"><p style="margin:0;font-size:13px;color:#64748b;">Order Total</p>'
+        . '<p style="margin:4px 0 0 0;font-size:20px;font-weight:900;">AED ' . number_format($total, 2) . '</p></div></div>'
+        . '<div style="background:#f7f5f1;border-top:1px solid #eee7dd;padding:18px 24px;text-align:center;font-size:12px;color:#887b6e;">'
+        . '<p style="margin:0;">Vanta Dubai • Premium Shopping Delivered Across UAE</p>'
+        . '<p style="margin:4px 0 0 0;">Need help? WhatsApp us or reply to this email.</p></div></div></body></html>';
+}
+
+// ---- JWT signing secrets ----
+// Taken from .env. If .env has none, a random secret is generated once and kept in the
+// database. Never fall back to a fixed string: this file is public, so anyone could
+// sign their own admin token with it.
+function jwt_secret($kind) {
+    global $pdo;
+    static $cache = [];
+    if (isset($cache[$kind])) return $cache[$kind];
+    $cfg = env_config();
+    $envKey = $kind === 'refresh' ? 'JWT_REFRESH_SECRET' : 'JWT_ACCESS_SECRET';
+    if (!empty($cfg[$envKey]) && strlen($cfg[$envKey]) >= 16) {
+        return $cache[$kind] = $cfg[$envKey];
+    }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS app_secrets (
+      name VARCHAR(64) PRIMARY KEY,
+      secret VARCHAR(255) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $name = 'jwt_' . $kind;
+    $stmt = $pdo->prepare('SELECT secret FROM app_secrets WHERE name = :n LIMIT 1');
+    $stmt->execute([':n' => $name]);
+    $secret = $stmt->fetchColumn();
+    if (!$secret) {
+        $secret = bin2hex(random_bytes(32));
+        $pdo->prepare('INSERT IGNORE INTO app_secrets (name, secret) VALUES (:n, :s)')->execute([':n' => $name, ':s' => $secret]);
+        // Re-read in case another request created it first
+        $stmt->execute([':n' => $name]);
+        $secret = $stmt->fetchColumn() ?: $secret;
+    }
+    return $cache[$kind] = $secret;
+}
+
 // ---- Auth helpers (mirror the Node backend's JWT check) ----
 function b64url_decode($data) {
     $data = strtr($data, '-_', '+/');
@@ -485,7 +570,7 @@ function send_order_notification_emails($orderId, $custName, $custEmail, $custPh
                 </div>
               " : "
                 <div style='margin-top:20px;text-align:center;'>
-                  <a href='https://forestgreen-bison-920236.hostingersite.com/admin/orders' style='display:inline-block;background:#35152F;color:#D9A441;padding:12px 24px;border-radius:10px;font-weight:bold;text-decoration:none;font-size:14px;'>View in Admin Dashboard &rarr;</a>
+                  <a href='https://www.vantadubai.com/admin' style='display:inline-block;background:#35152F;color:#D9A441;padding:12px 24px;border-radius:10px;font-weight:bold;text-decoration:none;font-size:14px;'>View in Admin Dashboard &rarr;</a>
                 </div>
               ") . "
             </div>
@@ -525,8 +610,8 @@ function is_https_request() {
 
 function current_user($pdo) {
     $cfg = env_config();
-    $accessSecret = $cfg['JWT_ACCESS_SECRET'] ?? 'aerostore_access_secret_key_2026_secure';
-    $refreshSecret = $cfg['JWT_REFRESH_SECRET'] ?? 'aerostore_refresh_secret_key_2026_super_secure';
+    $accessSecret = jwt_secret('access');
+    $refreshSecret = jwt_secret('refresh');
     $payload = null;
 
     // 1. Multi-source Token extraction (Hostinger Apache / LiteSpeed resilient)
@@ -587,29 +672,7 @@ function current_user($pdo) {
         }
     }
 
-    // 5. Secure Fallback for verified active Sessions via X-User-Email header or admin_email / user_email query param
-    $clientEmail = trim($_SERVER['HTTP_X_USER_EMAIL'] ?? $_GET['admin_email'] ?? $_GET['user_email'] ?? $_GET['email'] ?? '');
-    if (!$clientEmail && function_exists('getallheaders')) {
-        $headers = getallheaders();
-        foreach ($headers as $k => $v) {
-            $lower = strtolower($k);
-            if ($lower === 'x-user-email' || $lower === 'x-admin-email') {
-                $clientEmail = trim($v);
-                break;
-            }
-        }
-    }
-
-    if (!empty($clientEmail) && filter_var($clientEmail, FILTER_VALIDATE_EMAIL)) {
-        $stmt = $pdo->prepare('SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1');
-        $stmt->execute([':email' => $clientEmail]);
-        $cand = $stmt->fetch();
-        if ($cand) {
-            $cand['uid'] = (string)$cand['id'];
-            return $cand;
-        }
-    }
-
+    // No valid token: not logged in. (An email header alone must never log anyone in.)
     return null;
 }
 
@@ -767,6 +830,8 @@ if ($method === 'GET' && preg_match('#^/api/products/?$#', $path)) {
                 'isFeatured' => (bool)$r['is_featured'],
                 'isBestSeller' => (bool)$r['is_bestseller'],
                 'isNewArrival' => (bool)$r['is_new'],
+                'chargeDelivery' => !array_key_exists('charge_delivery', $r) || $r['charge_delivery'] === null ? true : (bool)$r['charge_delivery'],
+                'chargeTax' => array_key_exists('charge_tax', $r) && $r['charge_tax'] !== null ? (bool)$r['charge_tax'] : false,
                 'createdAt' => $r['created_at']
             ];
         }, $rows);
@@ -990,6 +1055,8 @@ if ($method === 'GET' && preg_match('#^/api/products/([^/]+)$#', $path, $matches
                 'isFeatured' => (bool)$r['is_featured'],
                 'isBestSeller' => (bool)$r['is_bestseller'],
                 'isNewArrival' => (bool)$r['is_new'],
+                'chargeDelivery' => !array_key_exists('charge_delivery', $r) || $r['charge_delivery'] === null ? true : (bool)$r['charge_delivery'],
+                'chargeTax' => array_key_exists('charge_tax', $r) && $r['charge_tax'] !== null ? (bool)$r['charge_tax'] : false,
                 'createdAt' => $r['created_at']
             ];
             echo json_encode(['success' => true, 'product' => $product]);
@@ -1022,7 +1089,7 @@ if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
         $colorsVal = isset($body['colors']) ? (is_array($body['colors']) ? json_encode($body['colors']) : (string)$body['colors']) : '[]';
         $colorImagesVal = isset($body['colorImages']) ? (is_string($body['colorImages']) ? $body['colorImages'] : json_encode($body['colorImages'])) : '{}';
 
-        $stmt = $pdo->prepare("INSERT INTO products (id, sku, name, brand, category, price, discount_price, stock, colors, color_images, image, alt_text, description, is_featured, is_bestseller, is_new) VALUES (:id, :sku, :name, :brand, :category, :price, :discount_price, :stock, :colors, :color_images, :image, :alt_text, :description, :is_featured, :is_bestseller, :is_new)");
+        $stmt = $pdo->prepare("INSERT INTO products (id, sku, name, brand, category, price, discount_price, stock, colors, color_images, image, alt_text, description, is_featured, is_bestseller, is_new, charge_delivery, charge_tax) VALUES (:id, :sku, :name, :brand, :category, :price, :discount_price, :stock, :colors, :color_images, :image, :alt_text, :description, :is_featured, :is_bestseller, :is_new, :charge_delivery, :charge_tax)");
         $stmt->execute([
             ':id' => $id,
             ':sku' => $sku,
@@ -1039,9 +1106,56 @@ if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
             ':description' => $body['description'] ?? '',
             ':is_featured' => !empty($body['isFeatured']) ? 1 : 0,
             ':is_bestseller' => !empty($body['isBestSeller']) ? 1 : 0,
-            ':is_new' => isset($body['isNewArrival']) ? (!empty($body['isNewArrival']) ? 1 : 0) : 1
+            ':is_new' => isset($body['isNewArrival']) ? (!empty($body['isNewArrival']) ? 1 : 0) : 1,
+            ':charge_delivery' => (isset($body['chargeDelivery']) && $body['chargeDelivery'] === false) ? 0 : 1,
+            ':charge_tax' => (isset($body['chargeTax']) && $body['chargeTax'] === true) ? 1 : 0
         ]);
         echo json_encode(['success' => true, 'id' => $id, 'sku' => $sku]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// 2.55. POST /api/products/charges (turn delivery / tax on or off for all or some products)
+// Body: { chargeDelivery?: bool, chargeTax?: bool, ids?: [productId, ...] }
+if ($method === 'POST' && preg_match('#^/api/products/charges/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $body = json_decode($input, true) ?: [];
+    $sets = [];
+    $params = [];
+    if (isset($body['chargeDelivery']) && is_bool($body['chargeDelivery'])) {
+        $sets[] = 'charge_delivery = ?';
+        $params[] = $body['chargeDelivery'] ? 1 : 0;
+    }
+    if (isset($body['chargeTax']) && is_bool($body['chargeTax'])) {
+        $sets[] = 'charge_tax = ?';
+        $params[] = $body['chargeTax'] ? 1 : 0;
+    }
+    if (empty($sets)) deny(400, 'Send chargeDelivery and/or chargeTax as true or false.');
+    $sql = 'UPDATE products SET ' . implode(', ', $sets);
+    if (isset($body['ids'])) {
+        if (!is_array($body['ids']) || empty($body['ids'])) deny(400, 'ids must be a non-empty list of product ids.');
+        $sql .= ' WHERE id IN (' . implode(', ', array_fill(0, count($body['ids']), '?')) . ')';
+        foreach ($body['ids'] as $pid) $params[] = (string)$pid;
+    }
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        echo json_encode(['success' => true, 'changed' => $stmt->rowCount()]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// 2.58. DELETE /api/products/:id
+if ($method === 'DELETE' && preg_match('#^/api/products/([^/]+)/?$#', $path, $matches)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $stmt = $pdo->prepare('DELETE FROM products WHERE id = :id');
+        $stmt->execute([':id' => urldecode($matches[1])]);
+        echo json_encode(['success' => true, 'message' => 'Product deleted successfully']);
         exit;
     } catch (Exception $e) {
         server_error($e);
@@ -1074,7 +1188,9 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/products/([
             description = COALESCE(:description, description),
             is_featured = COALESCE(:is_featured, is_featured),
             is_bestseller = COALESCE(:is_bestseller, is_bestseller),
-            is_new = COALESCE(:is_new, is_new)
+            is_new = COALESCE(:is_new, is_new),
+            charge_delivery = COALESCE(:charge_delivery, charge_delivery),
+            charge_tax = COALESCE(:charge_tax, charge_tax)
             WHERE id = :id");
         $stmt->execute([
             ':sku' => !empty($body['sku']) ? strtoupper(trim($body['sku'])) : null,
@@ -1091,6 +1207,8 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/products/([
             ':is_featured' => isset($body['isFeatured']) ? (!empty($body['isFeatured']) ? 1 : 0) : null,
             ':is_bestseller' => isset($body['isBestSeller']) ? (!empty($body['isBestSeller']) ? 1 : 0) : null,
             ':is_new' => isset($body['isNewArrival']) ? (!empty($body['isNewArrival']) ? 1 : 0) : null,
+            ':charge_delivery' => isset($body['chargeDelivery']) ? ($body['chargeDelivery'] ? 1 : 0) : null,
+            ':charge_tax' => isset($body['chargeTax']) ? ($body['chargeTax'] ? 1 : 0) : null,
             ':id' => $prodId
         ]);
         echo json_encode(['success' => true, 'message' => 'Product updated']);
@@ -1197,7 +1315,7 @@ if ($method === 'DELETE' && preg_match('#^/api/categories/([^/]+)/?$#', $path, $
 
 // 4. GET /api/settings
 if ($method === 'GET' && preg_match('#^/api/settings/?$#', $path)) {
-    header('Cache-Control: public, max-age=300, stale-while-revalidate=600');
+    header('Cache-Control: no-cache'); // always fresh, so admin changes show immediately
     try {
         $stmt = $pdo->query("SELECT `key`, `value` FROM settings");
         $rows = $stmt->fetchAll();
@@ -1211,6 +1329,94 @@ if ($method === 'GET' && preg_match('#^/api/settings/?$#', $path)) {
     } catch (Exception $e) {
         server_error($e);
     }
+}
+
+// Save settings keys (same storage format as the Node server: strings raw, everything else JSON)
+function save_settings($pdo, $updates) {
+    $stmt = $pdo->prepare('INSERT INTO settings (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)');
+    foreach ($updates as $k => $v) {
+        $stmt->execute([':k' => (string)$k, ':v' => is_string($v) ? $v : json_encode($v)]);
+    }
+}
+
+// Store an uploaded image in storage/uploads and return its public URL.
+// SVGs are kept as SVG but rejected if they contain scripts; other images keep their format.
+function store_uploaded_image($file, $prefix) {
+    if (empty($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        deny(400, 'No image file was uploaded.');
+    }
+    if ($file['size'] > 8 * 1024 * 1024) deny(400, 'File size exceeds 8MB limit.');
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mime = finfo_file($finfo, $file['tmp_name']);
+    finfo_close($finfo);
+    $origExt = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
+    $isSvg = $mime === 'image/svg+xml' || (($mime === 'text/xml' || $mime === 'text/plain' || $mime === 'application/xml') && $origExt === 'svg');
+    $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', 'image/avif' => 'avif'];
+    if ($isSvg) {
+        $svg = file_get_contents($file['tmp_name']);
+        if (stripos($svg, '<svg') === false || preg_match('/<script|javascript:|\son[a-z]+\s*=|<foreignObject|<iframe|<embed|<object/i', $svg)) {
+            deny(400, 'This SVG contains scripts and was rejected for security reasons.');
+        }
+        $ext = 'svg';
+    } elseif (isset($types[$mime])) {
+        $ext = $types[$mime];
+    } else {
+        deny(400, 'Invalid file type. Allowed: SVG, JPG, PNG, WEBP, GIF, AVIF.');
+    }
+    $dir = __DIR__ . '/storage/uploads';
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    $filename = $prefix . '-' . time() . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
+    if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $filename)) {
+        deny(500, 'Failed to save the uploaded file on the server.');
+    }
+    return '/storage/uploads/' . $filename;
+}
+
+// 4.1. POST /api/settings (admin: save store settings - hero, SEO, features, store name...)
+if ($method === 'POST' && preg_match('#^/api/settings/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $body = json_decode($input, true);
+    if (!is_array($body) || empty($body)) deny(400, 'No settings sent.');
+    try {
+        save_settings($pdo, $body);
+        echo json_encode(['success' => true]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// 4.2. POST /api/settings/logo (admin: upload store logo)
+if ($method === 'POST' && preg_match('#^/api/settings/logo/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $logoUrl = store_uploaded_image($_FILES['logo'] ?? null, 'logo');
+    try {
+        save_settings($pdo, ['logoUrl' => $logoUrl]);
+        echo json_encode(['success' => true, 'logoUrl' => $logoUrl, 'message' => 'Logo saved.']);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// 4.3. DELETE /api/settings/logo (admin: back to the default logo)
+if ($method === 'DELETE' && preg_match('#^/api/settings/logo/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $pdo->prepare('DELETE FROM settings WHERE `key` = :k')->execute([':k' => 'logoUrl']);
+        echo json_encode(['success' => true, 'message' => 'Logo reset to default.']);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// 4.4. POST /api/settings/upload-image (admin: images for hero slides, features, promo, products...)
+if ($method === 'POST' && preg_match('#^/api/settings/upload-image/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $url = store_uploaded_image($_FILES['image'] ?? null, 'upload');
+    echo json_encode(['success' => true, 'imageUrl' => $url, 'url' => $url, 'path' => $url]);
+    exit;
 }
 
 // ==========================================
@@ -1467,18 +1673,6 @@ if ($method === 'DELETE' && preg_match('#^/api/blogs/([^/]+)$#', $path, $matches
 // 5. GET /api/orders (List all orders for Super Admin & syncing)
 if ($method === 'GET' && preg_match('#^/api/orders/?$#', $path)) {
     $authUser = current_user($pdo);
-    if (!$authUser) {
-        $checkEmail = trim($_GET['admin_email'] ?? $_GET['user_email'] ?? $_SERVER['HTTP_X_USER_EMAIL'] ?? '');
-        if ($checkEmail) {
-            $stmt = $pdo->prepare("SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1");
-            $stmt->execute([':email' => $checkEmail]);
-            $cand = $stmt->fetch();
-            if ($cand) {
-                $cand['uid'] = (string)$cand['id'];
-                $authUser = $cand;
-            }
-        }
-    }
     if (!$authUser) deny(401, 'Please log in to view orders.');
     try {
         if (is_admin_user($authUser)) {
@@ -1698,8 +1892,8 @@ if ($method === 'POST' && preg_match('#^/api/auth/login/?$#', $path)) {
         clear_rate_limit('login');
 
         $cfg = env_config();
-        $accessSecret = $cfg['JWT_ACCESS_SECRET'] ?? 'aerostore_access_secret_key_2026_secure';
-        $refreshSecret = $cfg['JWT_REFRESH_SECRET'] ?? 'aerostore_refresh_secret_key_2026_super_secure';
+        $accessSecret = jwt_secret('access');
+        $refreshSecret = jwt_secret('refresh');
 
         $accessToken = generate_jwt_hs256([
             'id' => (int)$user['id'],
@@ -1755,15 +1949,47 @@ if ($method === 'POST' && preg_match('#^/api/auth/login/?$#', $path)) {
 // 7.1. POST /api/auth/google
 if ($method === 'POST' && preg_match('#^/api/auth/google/?$#', $path)) {
     $inputData = json_decode($input, true) ?: [];
-    $email = trim(strtolower($inputData['email'] ?? ''));
-    $name = trim($inputData['name'] ?? '');
-    $avatar = trim($inputData['picture'] ?? ($inputData['avatar'] ?? ''));
-
-    if (empty($email)) {
+    $googleToken = is_string($inputData['accessToken'] ?? null) ? $inputData['accessToken'] : '';
+    if ($googleToken === '') {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Email is required from Google.']);
+        echo json_encode(['success' => false, 'message' => 'Google access token is required.']);
         exit;
     }
+
+    // Verify the token with Google. Never trust an email sent by the browser.
+    $googleGet = function ($url, $headers = []) {
+        $gc = curl_init($url);
+        curl_setopt($gc, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($gc, CURLOPT_TIMEOUT, 10);
+        curl_setopt($gc, CURLOPT_HTTPHEADER, $headers);
+        $body = curl_exec($gc);
+        $code = curl_getinfo($gc, CURLINFO_HTTP_CODE);
+        curl_close($gc);
+        return [$code, json_decode($body ?: '', true) ?: []];
+    };
+    $gcfg = env_config();
+    $allowedClientIds = array_values(array_filter([
+        $gcfg['GOOGLE_CLIENT_ID'] ?? '',
+        $gcfg['VITE_GOOGLE_CLIENT_ID'] ?? ''
+    ]));
+    [$tiCode, $tokenInfo] = $googleGet('https://oauth2.googleapis.com/tokeninfo?access_token=' . urlencode($googleToken));
+    $audOk = in_array($tokenInfo['aud'] ?? '', $allowedClientIds, true) || in_array($tokenInfo['azp'] ?? '', $allowedClientIds, true);
+    if (empty($allowedClientIds) || $tiCode !== 200 || !$audOk) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'message' => 'Google sign-in could not be verified.']);
+        exit;
+    }
+    [$piCode, $profile] = $googleGet('https://www.googleapis.com/oauth2/v3/userinfo', ['Authorization: Bearer ' . $googleToken]);
+    $verified = $profile['email_verified'] ?? false;
+    if ($piCode !== 200 || empty($profile['email']) || $verified === false || $verified === 'false') {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'message' => 'Could not read a verified Google email.']);
+        exit;
+    }
+
+    $email = trim(strtolower($profile['email']));
+    $name = trim($profile['name'] ?? '');
+    $avatar = trim($profile['picture'] ?? '');
 
     try {
         $stmt = $pdo->prepare('SELECT * FROM users WHERE LOWER(email) = :email LIMIT 1');
@@ -1800,8 +2026,8 @@ if ($method === 'POST' && preg_match('#^/api/auth/google/?$#', $path)) {
         }
 
         $cfg = env_config();
-        $accessSecret = $cfg['JWT_ACCESS_SECRET'] ?? 'aerostore_access_secret_key_2026_secure';
-        $refreshSecret = $cfg['JWT_REFRESH_SECRET'] ?? 'aerostore_refresh_secret_key_2026_super_secure';
+        $accessSecret = jwt_secret('access');
+        $refreshSecret = jwt_secret('refresh');
 
         $accessToken = generate_jwt_hs256([
             'id' => (int)$user['id'],
@@ -1858,63 +2084,11 @@ if ($method === 'POST' && preg_match('#^/api/auth/refresh/?$#', $path)) {
     $body = json_decode($input, true) ?: [];
     $token = $_COOKIE['refreshToken'] ?? ($_SERVER['HTTP_X_REFRESH_TOKEN'] ?? ($body['refreshToken'] ?? null));
     $cfg = env_config();
-    $refreshSecret = $cfg['JWT_REFRESH_SECRET'] ?? 'aerostore_refresh_secret_key_2026_super_secure';
-    $accessSecret = $cfg['JWT_ACCESS_SECRET'] ?? 'aerostore_access_secret_key_2026_secure';
+    $refreshSecret = jwt_secret('refresh');
+    $accessSecret = jwt_secret('access');
 
-    // If no refreshToken, check if a registered admin is refreshing with active email session
+    // Without a refresh token there is no session to renew. (An email alone must never issue tokens.)
     if (empty($token)) {
-        $clientEmail = trim($body['email'] ?? ($_GET['email'] ?? ($_SERVER['HTTP_X_USER_EMAIL'] ?? '')));
-        if (!empty($clientEmail) && filter_var($clientEmail, FILTER_VALIDATE_EMAIL)) {
-            $stmt = $pdo->prepare('SELECT id, name, email, role, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1');
-            $stmt->execute([':email' => $clientEmail]);
-            $cand = $stmt->fetch();
-            if ($cand && in_array(strtolower($cand['role'] ?? ''), ['superadmin', 'supermanager', 'admin', 'seo', 'editor'], true)) {
-                $newAccessToken = generate_jwt_hs256([
-                    'id' => (int)$cand['id'],
-                    'email' => $cand['email'],
-                    'role' => $cand['role'],
-                    'name' => $cand['name'] ?? '',
-                    'exp' => time() + (30 * 86400)
-                ], $accessSecret);
-                $newRefreshToken = generate_jwt_hs256([
-                    'id' => (int)$cand['id'],
-                    'email' => $cand['email'],
-                    'role' => $cand['role'],
-                    'exp' => time() + (90 * 86400)
-                ], $refreshSecret);
-
-                $cookieSecure = is_https_request();
-                setcookie('accessToken', $newAccessToken, [
-                    'expires' => time() + (30 * 86400),
-                    'path' => '/',
-                    'httponly' => false,
-                    'samesite' => 'Lax',
-                    'secure' => $cookieSecure
-                ]);
-                setcookie('refreshToken', $newRefreshToken, [
-                    'expires' => time() + (90 * 86400),
-                    'path' => '/',
-                    'httponly' => true,
-                    'samesite' => 'Lax',
-                    'secure' => $cookieSecure
-                ]);
-
-                echo json_encode([
-                    'success' => true,
-                    'accessToken' => $newAccessToken,
-                    'user' => [
-                        'id' => (int)$cand['id'],
-                        'uid' => (string)$cand['id'],
-                        'name' => $cand['name'] ?? '',
-                        'email' => $cand['email'],
-                        'role' => $cand['role'],
-                        'avatar' => $cand['avatar'] ?? null
-                    ]
-                ]);
-                exit;
-            }
-        }
-
         http_response_code(401);
         echo json_encode([
             'success' => false,
@@ -2061,8 +2235,8 @@ if ($method === 'POST' && preg_match('#^/api/auth/register/?$#', $path)) {
         $newId = (int)$pdo->lastInsertId();
 
         $cfg = env_config();
-        $accessSecret = $cfg['JWT_ACCESS_SECRET'] ?? 'aerostore_access_secret_key_2026_secure';
-        $refreshSecret = $cfg['JWT_REFRESH_SECRET'] ?? 'aerostore_refresh_secret_key_2026_super_secure';
+        $accessSecret = jwt_secret('access');
+        $refreshSecret = jwt_secret('refresh');
 
         $accessToken = generate_jwt_hs256([
             'id' => $newId,
@@ -2120,18 +2294,6 @@ if ($method === 'POST' && preg_match('#^/api/auth/register/?$#', $path)) {
 // 7.4.2. GET /api/auth/users (List all registered users & roles for Admin Panel)
 if ($method === 'GET' && preg_match('#^/api/auth/users/?$#', $path)) {
     $authUser = current_user($pdo);
-    if (!is_admin_user($authUser)) {
-        $checkEmail = trim($_GET['admin_email'] ?? $_SERVER['HTTP_X_USER_EMAIL'] ?? '');
-        if ($checkEmail) {
-            $stmt = $pdo->prepare("SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1");
-            $stmt->execute([':email' => $checkEmail]);
-            $cand = $stmt->fetch();
-            if ($cand && is_admin_user($cand)) {
-                $cand['uid'] = (string)$cand['id'];
-                $authUser = $cand;
-            }
-        }
-    }
     if (!is_admin_user($authUser)) deny(403, 'Admin privileges required to view users.');
     try {
         $stmt = $pdo->query("SELECT id, name, email, role, phone, avatar, created_at FROM users ORDER BY created_at DESC, id DESC");
@@ -2158,18 +2320,6 @@ if ($method === 'GET' && preg_match('#^/api/auth/users/?$#', $path)) {
 // 7.4.3. PUT /api/auth/users/:id/role (Update User Role)
 if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/auth/users/([^/]+)/role/?$#', $path, $matches)) {
     $authUser = current_user($pdo);
-    if (!is_admin_user($authUser)) {
-        $checkEmail = trim($_GET['admin_email'] ?? $_SERVER['HTTP_X_USER_EMAIL'] ?? '');
-        if ($checkEmail) {
-            $stmt = $pdo->prepare("SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1");
-            $stmt->execute([':email' => $checkEmail]);
-            $cand = $stmt->fetch();
-            if ($cand && is_admin_user($cand)) {
-                $cand['uid'] = (string)$cand['id'];
-                $authUser = $cand;
-            }
-        }
-    }
     if (!$authUser || !in_array($authUser['role'] ?? '', ['superadmin', 'supermanager', 'admin'], true)) {
         deny(403, 'Super Admin or Admin privileges required.');
     }
@@ -2195,18 +2345,6 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/auth/users/
 // 7.4.4. DELETE /api/auth/users/:id (Remove User)
 if ($method === 'DELETE' && preg_match('#^/api/auth/users/([^/]+)/?$#', $path, $matches)) {
     $authUser = current_user($pdo);
-    if (!is_admin_user($authUser)) {
-        $checkEmail = trim($_GET['admin_email'] ?? $_SERVER['HTTP_X_USER_EMAIL'] ?? '');
-        if ($checkEmail) {
-            $stmt = $pdo->prepare("SELECT id, name, email, role, phone, avatar FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1");
-            $stmt->execute([':email' => $checkEmail]);
-            $cand = $stmt->fetch();
-            if ($cand && is_admin_user($cand)) {
-                $cand['uid'] = (string)$cand['id'];
-                $authUser = $cand;
-            }
-        }
-    }
     if (!$authUser || !in_array($authUser['role'] ?? '', ['superadmin', 'supermanager', 'admin'], true)) {
         deny(403, 'Super Admin or Admin privileges required.');
     }
@@ -2264,16 +2402,186 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/orders/([^/
     $orderId = urldecode($matches[1]);
     $cleanId = preg_replace('/^ORD-/i', '', $orderId);
     $body = json_decode($input, true) ?: [];
-    $status = $body['status'] ?? 'Processing';
+    $status = trim((string)($body['status'] ?? 'Processing'));
+    if ($status === '') deny(400, 'A status is required.');
+    $idParams = [':id' => $orderId, ':prefixed' => 'ORD-' . $cleanId, ':clean' => $cleanId];
     try {
+        $find = $pdo->prepare("SELECT * FROM orders WHERE id = :id OR id = :prefixed OR id = :clean LIMIT 1");
+        $find->execute($idParams);
+        $before = $find->fetch();
+
         $stmt = $pdo->prepare("UPDATE orders SET order_status = :status WHERE id = :id OR id = :prefixed OR id = :clean");
+        $stmt->execute([':status' => $status] + $idParams);
+        echo json_encode(['success' => true, 'message' => 'Order status updated to ' . $status]);
+
+        // Email the customer about the new status (after the admin already has the response)
+        if ($before && ($before['order_status'] ?? '') !== $status) {
+            $to = trim((string)($before['customer_email'] ?? ''));
+            if (filter_var($to, FILTER_VALIDATE_EMAIL) && stripos($to, 'example.com') === false) {
+                if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+                $items = json_decode($before['items'] ?? '[]', true) ?: [];
+                $html = build_status_email_html($before['id'], $before['customer_name'] ?? '', $items, (float)($before['total_amount'] ?? 0), $status);
+                $subjects = ['Processing' => '🕒', 'Shipped' => '🚚', 'Delivered' => '✅', 'Cancelled' => '❌'];
+                $subject = trim(($subjects[$status] ?? '📦') . ' Order #' . $before['id'] . ': ' . $status);
+                try {
+                    send_smtp_email($to, $before['customer_name'] ?? '', $subject, $html);
+                } catch (Throwable $mailErr) {
+                    error_log('[api.php] status email failed: ' . $mailErr->getMessage());
+                }
+            }
+        }
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// ==========================================
+// Admin: order removal, reviews moderation, contact inbox (mirrors server/index.js)
+// ==========================================
+
+// DELETE /api/orders/:id
+if ($method === 'DELETE' && preg_match('#^/api/orders/([^/]+)/?$#', $path, $matches)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $stmt = $pdo->prepare('DELETE FROM orders WHERE id = :id');
+        $stmt->execute([':id' => urldecode($matches[1])]);
+        if ($stmt->rowCount() === 0) deny(404, 'Order not found.');
+        echo json_encode(['success' => true, 'message' => 'Order deleted.']);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// GET /api/admin/reviews (all reviews with product names)
+if ($method === 'GET' && preg_match('#^/api/admin/reviews/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $rows = $pdo->query("SELECT r.id, r.product_id AS productId, p.name AS productName, r.customer_name AS name, r.location,
+                r.rating, r.comment, r.is_verified AS verified, DATE(r.created_at) AS date
+            FROM reviews r LEFT JOIN products p ON p.id = r.product_id
+            ORDER BY r.created_at DESC, r.id DESC")->fetchAll();
+        foreach ($rows as &$rv) {
+            $rv['rating'] = (float)$rv['rating'];
+            $rv['verified'] = (bool)$rv['verified'];
+        }
+        unset($rv);
+        echo json_encode(['success' => true, 'reviews' => $rows]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// DELETE /api/reviews/:id
+if ($method === 'DELETE' && preg_match('#^/api/reviews/([0-9]+)/?$#', $path, $matches)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $stmt = $pdo->prepare('DELETE FROM reviews WHERE id = :id');
+        $stmt->execute([':id' => (int)$matches[1]]);
+        if ($stmt->rowCount() === 0) deny(404, 'Review not found.');
+        echo json_encode(['success' => true, 'message' => 'Review deleted.']);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// Contact messages table (created on first use)
+if (preg_match('#^/api/contact#', $path)) {
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS contact_messages (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          name VARCHAR(255) NOT NULL,
+          email VARCHAR(191) NOT NULL,
+          phone VARCHAR(50) DEFAULT '',
+          subject VARCHAR(255) DEFAULT '',
+          message TEXT NOT NULL,
+          is_read TINYINT(1) NOT NULL DEFAULT 0,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    } catch (Throwable $e) {
+        error_log('[api.php] contact_messages init notice: ' . $e->getMessage());
+    }
+}
+
+// POST /api/contact (public contact form)
+if ($method === 'POST' && preg_match('#^/api/contact/?$#', $path)) {
+    $body = json_decode($input, true) ?: [];
+    $clip = function ($v, $max) { return mb_substr(trim((string)($v ?? '')), 0, $max); };
+    $name = $clip($body['name'] ?? '', 255);
+    $email = $clip($body['email'] ?? '', 191);
+    $message = $clip($body['message'] ?? '', 5000);
+    if ($name === '' || $message === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        deny(400, 'Please enter your name, a valid email and a message.');
+    }
+    // Simple per-IP limit: 5 messages per 15 minutes
+    $since = date('Y-m-d H:i:s', time() - 15 * 60);
+    try {
+        $dir = __DIR__ . '/storage/cache';
+        if (!is_dir($dir)) @mkdir($dir, 0755, true);
+        $rlFile = $dir . '/contact_' . md5(get_client_ip()) . '.json';
+        $hits = is_readable($rlFile) ? (json_decode(file_get_contents($rlFile), true) ?: []) : [];
+        $hits = array_values(array_filter($hits, function ($t) { return $t > time() - 900; }));
+        if (count($hits) >= 5) deny(429, 'Too many messages. Please try again later.');
+        $hits[] = time();
+        @file_put_contents($rlFile, json_encode($hits));
+
+        $stmt = $pdo->prepare('INSERT INTO contact_messages (name, email, phone, subject, message) VALUES (:n, :e, :p, :s, :m)');
         $stmt->execute([
-            ':status' => $status,
-            ':id' => $orderId,
-            ':prefixed' => 'ORD-' . $cleanId,
-            ':clean' => $cleanId
+            ':n' => $name,
+            ':e' => $email,
+            ':p' => $clip($body['phone'] ?? '', 50),
+            ':s' => $clip($body['subject'] ?? '', 255),
+            ':m' => $message
         ]);
-        echo json_encode(['success' => true, 'message' => 'Order status updated to ' . (string)$status]);
+        http_response_code(201);
+        echo json_encode(['success' => true, 'id' => (int)$pdo->lastInsertId()]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// GET /api/contact (admin inbox)
+if ($method === 'GET' && preg_match('#^/api/contact/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $rows = $pdo->query("SELECT id, name, email, phone, subject, message, is_read AS isRead, created_at AS createdAt FROM contact_messages ORDER BY created_at DESC, id DESC")->fetchAll();
+        foreach ($rows as &$m) {
+            $m['id'] = (int)$m['id'];
+            $m['isRead'] = (bool)$m['isRead'];
+        }
+        unset($m);
+        echo json_encode(['success' => true, 'messages' => $rows]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// PUT /api/contact/:id/read
+if ($method === 'PUT' && preg_match('#^/api/contact/([0-9]+)/read/?$#', $path, $matches)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $body = json_decode($input, true) ?: [];
+    try {
+        $pdo->prepare('UPDATE contact_messages SET is_read = :r WHERE id = :id')
+            ->execute([':r' => (isset($body['isRead']) && $body['isRead'] === false) ? 0 : 1, ':id' => (int)$matches[1]]);
+        echo json_encode(['success' => true]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// DELETE /api/contact/:id
+if ($method === 'DELETE' && preg_match('#^/api/contact/([0-9]+)/?$#', $path, $matches)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $stmt = $pdo->prepare('DELETE FROM contact_messages WHERE id = :id');
+        $stmt->execute([':id' => (int)$matches[1]]);
+        echo json_encode(['success' => true]);
         exit;
     } catch (Exception $e) {
         server_error($e);

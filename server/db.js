@@ -12,6 +12,9 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Settings key marking that the one-time "tax off on all products" switch has run
+const TAX_OFF_MIGRATION_KEY = 'migration_tax_off_2026_12';
+
 // Safe .env loader
 function loadEnv() {
   const envPaths = [
@@ -203,13 +206,30 @@ export async function initDatabase() {
       await mysqlPool.query('ALTER TABLE products ADD COLUMN color_images LONGTEXT NULL');
     } catch (_) {}
 
-    // Per-product checkout switches: charge delivery / charge tax (both on by default)
+    // Per-product checkout switches: delivery on by default, tax off by default
     try {
       await mysqlPool.query('ALTER TABLE products ADD COLUMN charge_delivery TINYINT(1) NOT NULL DEFAULT 1');
     } catch (_) {}
     try {
-      await mysqlPool.query('ALTER TABLE products ADD COLUMN charge_tax TINYINT(1) NOT NULL DEFAULT 1');
+      await mysqlPool.query('ALTER TABLE products ADD COLUMN charge_tax TINYINT(1) NOT NULL DEFAULT 0');
     } catch (_) {}
+    // Tax is off unless the admin turns it on for a product
+    try {
+      await mysqlPool.query('ALTER TABLE products ALTER COLUMN charge_tax SET DEFAULT 0');
+    } catch (_) {}
+
+    // One-time switch (Dec 2026): the store stopped charging tax, so turn it off on every
+    // existing product. The marker in settings stops this from undoing later admin changes.
+    try {
+      const [done] = await mysqlPool.query('SELECT 1 FROM settings WHERE `key` = ? LIMIT 1', [TAX_OFF_MIGRATION_KEY]);
+      if (done.length === 0) {
+        const [result] = await mysqlPool.query('UPDATE products SET charge_tax = 0');
+        await mysqlPool.query('INSERT INTO settings (`key`, `value`) VALUES (?, ?)', [TAX_OFF_MIGRATION_KEY, 'true']);
+        console.log(`[Database] Tax turned off on ${result.affectedRows} products (one-time).`);
+      }
+    } catch (err) {
+      console.error('[Database] Tax-off migration failed:', err.message);
+    }
 
     // Seed default blogs if table is empty
     const [bRows] = await mysqlPool.query('SELECT COUNT(*) as count FROM blogs');
@@ -234,10 +254,23 @@ export async function initDatabase() {
   }
 
   // Per-product checkout switches for databases created before these columns existed
-  for (const col of ['charge_delivery', 'charge_tax']) {
-    try {
-      sqliteDb.exec(`ALTER TABLE products ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`);
-    } catch (_) {}
+  try {
+    sqliteDb.exec('ALTER TABLE products ADD COLUMN charge_delivery INTEGER NOT NULL DEFAULT 1');
+  } catch (_) {}
+  try {
+    sqliteDb.exec('ALTER TABLE products ADD COLUMN charge_tax INTEGER NOT NULL DEFAULT 0');
+  } catch (_) {}
+
+  // One-time switch (Dec 2026): tax off on every existing product (see MySQL branch above)
+  try {
+    const done = sqliteDb.prepare('SELECT 1 FROM settings WHERE key = ?').get(TAX_OFF_MIGRATION_KEY);
+    if (!done) {
+      const result = sqliteDb.prepare('UPDATE products SET charge_tax = 0').run();
+      sqliteDb.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(TAX_OFF_MIGRATION_KEY, 'true');
+      console.log(`[Database] Tax turned off on ${result.changes} products (one-time).`);
+    }
+  } catch (err) {
+    console.error('[Database] Tax-off migration failed:', err.message);
   }
 
   // Seed default blogs in SQLite if empty
@@ -471,12 +504,12 @@ export async function getAllProducts() {
     isNewArrival: !!r.is_new,
     // Missing column (old database) means "charge it", matching the column default
     chargeDelivery: r.charge_delivery === undefined || r.charge_delivery === null ? true : !!Number(r.charge_delivery),
-    chargeTax: r.charge_tax === undefined || r.charge_tax === null ? true : !!Number(r.charge_tax),
+    chargeTax: r.charge_tax === undefined || r.charge_tax === null ? false : !!Number(r.charge_tax),
     createdAt: r.created_at
   }));
 }
 
-const flagOrNull = (value) => (value === undefined || value === null ? null : (value ? 1 : 0));
+const flagOrNull =(value) => (value === undefined || value === null ? null : (value ? 1 : 0));
 
 // Turn delivery / tax charging on or off for one product, a list of products, or every product.
 export async function setProductChargeFlags({ ids = null, chargeDelivery, chargeTax }) {
@@ -528,7 +561,7 @@ export async function createProduct(prod) {
   const altText = prod.altText || prod.name;
   const description = prod.description || '';
   const chargeDelivery = prod.chargeDelivery === false ? 0 : 1;
-  const chargeTax = prod.chargeTax === false ? 0 : 1;
+  const chargeTax = prod.chargeTax === true ? 1 : 0;
 
   if (isMysql) {
     await mysqlPool.query(`
@@ -1158,3 +1191,80 @@ export async function addReviewToDb({ productId, name, location, rating, comment
   return null;
 }
 
+
+/**
+ * Admin: reviews moderation, contact messages, order removal
+ * (MySQL, like the other review queries; SQLite dev mode returns empty results)
+ */
+export async function getAllReviewsForAdmin() {
+  if (!isMysql) return [];
+  const [rows] = await mysqlPool.query(
+    `SELECT r.id, r.product_id AS productId, p.name AS productName, r.customer_name AS name, r.location,
+            r.rating, r.comment, r.is_verified AS verified, DATE_FORMAT(r.created_at, "%Y-%m-%d") AS date
+     FROM reviews r LEFT JOIN products p ON p.id = r.product_id
+     ORDER BY r.created_at DESC, r.id DESC`
+  );
+  return rows.map((r) => ({ ...r, rating: Number(r.rating), verified: Boolean(r.verified) }));
+}
+
+export async function deleteReviewInDb(id) {
+  if (!isMysql) return false;
+  const [result] = await mysqlPool.query('DELETE FROM reviews WHERE id = ?', [id]);
+  return result.affectedRows > 0;
+}
+
+async function ensureContactTable() {
+  await mysqlPool.query(`
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      email VARCHAR(191) NOT NULL,
+      phone VARCHAR(50) DEFAULT '',
+      subject VARCHAR(255) DEFAULT '',
+      message TEXT NOT NULL,
+      is_read TINYINT(1) NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+}
+
+export async function createContactMessage({ name, email, phone = '', subject = '', message }) {
+  if (!isMysql) return null;
+  await ensureContactTable();
+  const [result] = await mysqlPool.query(
+    'INSERT INTO contact_messages (name, email, phone, subject, message) VALUES (?, ?, ?, ?, ?)',
+    [name, email, phone, subject, message]
+  );
+  return result.insertId;
+}
+
+export async function getContactMessages() {
+  if (!isMysql) return [];
+  await ensureContactTable();
+  const [rows] = await mysqlPool.query(
+    'SELECT id, name, email, phone, subject, message, is_read AS isRead, created_at AS createdAt FROM contact_messages ORDER BY created_at DESC, id DESC'
+  );
+  return rows.map((r) => ({ ...r, isRead: Boolean(r.isRead) }));
+}
+
+export async function setContactMessageRead(id, isRead) {
+  if (!isMysql) return false;
+  await ensureContactTable();
+  await mysqlPool.query('UPDATE contact_messages SET is_read = ? WHERE id = ?', [isRead ? 1 : 0, id]);
+  return true;
+}
+
+export async function deleteContactMessageInDb(id) {
+  if (!isMysql) return false;
+  await ensureContactTable();
+  const [result] = await mysqlPool.query('DELETE FROM contact_messages WHERE id = ?', [id]);
+  return result.affectedRows > 0;
+}
+
+export async function deleteOrderInDb(orderId) {
+  if (isMysql) {
+    const [result] = await mysqlPool.query('DELETE FROM orders WHERE id = ?', [orderId]);
+    return result.affectedRows > 0;
+  }
+  return sqliteDb.prepare('DELETE FROM orders WHERE id = ?').run(orderId).changes > 0;
+}
