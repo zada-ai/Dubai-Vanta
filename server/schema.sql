@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS products (
   is_featured INTEGER DEFAULT 0,
   is_bestseller INTEGER DEFAULT 0,
   is_new INTEGER DEFAULT 0,
+  charge_delivery INTEGER NOT NULL DEFAULT 1,
+  charge_tax INTEGER NOT NULL DEFAULT 1,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 

@@ -47,7 +47,9 @@ const CashOnDeliveryModal = () => {
     closeCodModal,
     user,
     createOrder,
-    triggerToast
+    triggerToast,
+    calculateShipping,
+    calculateTax
   } = useApp();
 
   const [quantity, setQuantity] = useState(1);
@@ -88,8 +90,10 @@ const CashOnDeliveryModal = () => {
 
   const activePrice = codModalProduct.discountPrice || codModalProduct.price || 0;
   const subtotal = activePrice * quantity;
-  const shipping = subtotal > 150 ? 0 : 15.00;
-  const finalTotal = subtotal + shipping;
+  const chargeItems = [{ ...codModalProduct, quantity }];
+  const shipping = calculateShipping(chargeItems);
+  const tax = calculateTax(chargeItems);
+  const finalTotal = subtotal + shipping + tax;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -427,6 +431,12 @@ const CashOnDeliveryModal = () => {
                 {shipping === 0 ? 'FREE' : `AED ${shipping.toFixed(2)}`}
               </span>
             </div>
+            {tax > 0 && (
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>Tax (8%)</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">AED {tax.toFixed(2)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-base font-black text-slate-900 dark:text-white pt-1">
               <span>Total Payable at Doorstep:</span>
               <span className="text-xl text-primary-600 dark:text-primary-400">

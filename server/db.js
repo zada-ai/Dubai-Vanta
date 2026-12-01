@@ -203,6 +203,14 @@ export async function initDatabase() {
       await mysqlPool.query('ALTER TABLE products ADD COLUMN color_images LONGTEXT NULL');
     } catch (_) {}
 
+    // Per-product checkout switches: charge delivery / charge tax (both on by default)
+    try {
+      await mysqlPool.query('ALTER TABLE products ADD COLUMN charge_delivery TINYINT(1) NOT NULL DEFAULT 1');
+    } catch (_) {}
+    try {
+      await mysqlPool.query('ALTER TABLE products ADD COLUMN charge_tax TINYINT(1) NOT NULL DEFAULT 1');
+    } catch (_) {}
+
     // Seed default blogs if table is empty
     const [bRows] = await mysqlPool.query('SELECT COUNT(*) as count FROM blogs');
     if (bRows[0].count === 0) {
@@ -223,6 +231,13 @@ export async function initDatabase() {
   if (fs.existsSync(schemaPath)) {
     const schemaSql = fs.readFileSync(schemaPath, 'utf8');
     sqliteDb.exec(schemaSql);
+  }
+
+  // Per-product checkout switches for databases created before these columns existed
+  for (const col of ['charge_delivery', 'charge_tax']) {
+    try {
+      sqliteDb.exec(`ALTER TABLE products ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 1`);
+    } catch (_) {}
   }
 
   // Seed default blogs in SQLite if empty
@@ -454,8 +469,42 @@ export async function getAllProducts() {
     isFeatured: !!r.is_featured,
     isBestSeller: !!r.is_bestseller,
     isNewArrival: !!r.is_new,
+    // Missing column (old database) means "charge it", matching the column default
+    chargeDelivery: r.charge_delivery === undefined || r.charge_delivery === null ? true : !!Number(r.charge_delivery),
+    chargeTax: r.charge_tax === undefined || r.charge_tax === null ? true : !!Number(r.charge_tax),
     createdAt: r.created_at
   }));
+}
+
+const flagOrNull = (value) => (value === undefined || value === null ? null : (value ? 1 : 0));
+
+// Turn delivery / tax charging on or off for one product, a list of products, or every product.
+export async function setProductChargeFlags({ ids = null, chargeDelivery, chargeTax }) {
+  const sets = [];
+  const params = [];
+  if (chargeDelivery !== undefined) {
+    sets.push('charge_delivery = ?');
+    params.push(chargeDelivery ? 1 : 0);
+  }
+  if (chargeTax !== undefined) {
+    sets.push('charge_tax = ?');
+    params.push(chargeTax ? 1 : 0);
+  }
+  if (sets.length === 0) return 0;
+
+  let sql = `UPDATE products SET ${sets.join(', ')}`;
+  if (Array.isArray(ids)) {
+    if (ids.length === 0) return 0;
+    sql += ` WHERE id IN (${ids.map(() => '?').join(', ')})`;
+    params.push(...ids.map(String));
+  }
+
+  if (isMysql) {
+    const [result] = await mysqlPool.query(sql, params);
+    return result.affectedRows || 0;
+  }
+  const result = sqliteDb.prepare(sql).run(...params);
+  return result.changes || 0;
 }
 
 export async function createProduct(prod) {
@@ -478,11 +527,13 @@ export async function createProduct(prod) {
     : (prod.image || '');
   const altText = prod.altText || prod.name;
   const description = prod.description || '';
+  const chargeDelivery = prod.chargeDelivery === false ? 0 : 1;
+  const chargeTax = prod.chargeTax === false ? 0 : 1;
 
   if (isMysql) {
     await mysqlPool.query(`
-      INSERT INTO products (id, sku, name, brand, category, price, discount_price, stock, colors, color_images, image, alt_text, description, is_featured, is_bestseller, is_new)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO products (id, sku, name, brand, category, price, discount_price, stock, colors, color_images, image, alt_text, description, is_featured, is_bestseller, is_new, charge_delivery, charge_tax)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       id,
       sku,
@@ -499,14 +550,16 @@ export async function createProduct(prod) {
       description,
       isFeatured,
       isBestSeller,
-      isNewArrival
+      isNewArrival,
+      chargeDelivery,
+      chargeTax
     ]);
     return { id, sku, ...prod, colors: Array.isArray(prod.colors) ? prod.colors : [], colorImages: prod.colorImages || {} };
   }
 
   const stmt = sqliteDb.prepare(`
-    INSERT INTO products (id, sku, name, brand, category, price, discount_price, stock, image, alt_text, description, is_featured, is_bestseller, is_new)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (id, sku, name, brand, category, price, discount_price, stock, image, alt_text, description, is_featured, is_bestseller, is_new, charge_delivery, charge_tax)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   stmt.run(
     id,
@@ -522,7 +575,9 @@ export async function createProduct(prod) {
     description,
     isFeatured,
     isBestSeller,
-    isNewArrival
+    isNewArrival,
+    chargeDelivery,
+    chargeTax
   );
   return { id, sku, ...prod };
 }
@@ -552,7 +607,9 @@ export async function updateProductInDb(id, prod) {
         description = COALESCE(?, description),
         is_featured = COALESCE(?, is_featured),
         is_bestseller = COALESCE(?, is_bestseller),
-        is_new = COALESCE(?, is_new)
+        is_new = COALESCE(?, is_new),
+        charge_delivery = COALESCE(?, charge_delivery),
+        charge_tax = COALESCE(?, charge_tax)
       WHERE id = ?
     `, [
       prod.sku ? prod.sku.trim().toUpperCase() : null,
@@ -572,6 +629,8 @@ export async function updateProductInDb(id, prod) {
       prod.isFeatured !== undefined ? (prod.isFeatured ? 1 : 0) : null,
       prod.isBestSeller !== undefined ? (prod.isBestSeller ? 1 : 0) : null,
       prod.isNewArrival !== undefined ? (prod.isNewArrival ? 1 : 0) : null,
+      flagOrNull(prod.chargeDelivery),
+      flagOrNull(prod.chargeTax),
       String(id)
     ]);
     const products = await getAllProducts();
@@ -592,7 +651,9 @@ export async function updateProductInDb(id, prod) {
       description = coalesce(?, description),
       is_featured = coalesce(?, is_featured),
       is_bestseller = coalesce(?, is_bestseller),
-      is_new = coalesce(?, is_new)
+      is_new = coalesce(?, is_new),
+      charge_delivery = coalesce(?, charge_delivery),
+      charge_tax = coalesce(?, charge_tax)
     WHERE id = ?
   `).run(
     prod.sku ? prod.sku.trim().toUpperCase() : null,
@@ -608,6 +669,8 @@ export async function updateProductInDb(id, prod) {
     prod.isFeatured !== undefined ? (prod.isFeatured ? 1 : 0) : null,
     prod.isBestSeller !== undefined ? (prod.isBestSeller ? 1 : 0) : null,
     prod.isNewArrival !== undefined ? (prod.isNewArrival ? 1 : 0) : null,
+    flagOrNull(prod.chargeDelivery),
+    flagOrNull(prod.chargeTax),
     String(id)
   );
   const products = await getAllProducts();

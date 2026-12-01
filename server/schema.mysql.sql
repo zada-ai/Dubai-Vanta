@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS products (
   is_featured TINYINT(1) DEFAULT 0,
   is_bestseller TINYINT(1) DEFAULT 0,
   is_new TINYINT(1) DEFAULT 0,
+  charge_delivery TINYINT(1) NOT NULL DEFAULT 1,
+  charge_tax TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

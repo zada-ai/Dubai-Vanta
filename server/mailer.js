@@ -166,3 +166,131 @@ export async function sendOrderEmails(orderData) {
 
   return true;
 }
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const STATUS_MESSAGES = {
+  Processing: {
+    emoji: '🕒',
+    title: 'Your order is being prepared',
+    body: 'We are preparing your order for dispatch. We will let you know as soon as it is on its way.'
+  },
+  Shipped: {
+    emoji: '🚚',
+    title: 'Your order is on its way',
+    body: 'Your order has been handed to our courier. The rider will call or WhatsApp you before delivery.'
+  },
+  Delivered: {
+    emoji: '✅',
+    title: 'Your order has been delivered',
+    body: 'Your order has been delivered. Thank you for shopping with Vanta Dubai. We hope you love it!'
+  },
+  Cancelled: {
+    emoji: '❌',
+    title: 'Your order has been cancelled',
+    body: 'Your order has been cancelled. If you did not request this, or have any questions, just reply to this email.'
+  }
+};
+
+export function buildOrderStatusHtml({ orderId, customerName, items, totalAmount, status }) {
+  const info = STATUS_MESSAGES[status] || {
+    emoji: '📦',
+    title: `Your order status is now: ${status}`,
+    body: 'Your order status has been updated.'
+  };
+  const itemList = Array.isArray(items) ? items : [];
+  const itemsHtml = itemList.map((item) => `
+    <tr style="border-bottom: 1px solid #f1ece4;">
+      <td style="padding: 10px 8px; font-size: 14px; color: #1e293b;">${escapeHtml(item.name || 'Product')}</td>
+      <td style="padding: 10px 8px; font-size: 14px; color: #1e293b; text-align: center;">${Number(item.quantity || 1)}</td>
+    </tr>
+  `).join('');
+
+  return `
+  <!DOCTYPE html>
+  <html>
+  <head>
+    <meta charset="utf-8">
+    <title>${escapeHtml(info.title)}</title>
+  </head>
+  <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f7f5f1; margin: 0; padding: 24px; color: #35152F;">
+    <div style="max-width: 620px; margin: 0 auto; background: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(53,21,47,0.08); border: 1px solid #e7ded2;">
+      <div style="background: linear-gradient(135deg, #35152F 0%, #A83E68 50%, #D9A441 100%); padding: 32px 24px; text-align: center; color: #ffffff;">
+        <h1 style="margin: 0; font-size: 24px; font-weight: 900; letter-spacing: 2px;">VANTA DUBAI</h1>
+        <p style="margin: 8px 0 0 0; font-size: 14px; opacity: 0.95;">${info.emoji} ${escapeHtml(info.title)}</p>
+      </div>
+
+      <div style="padding: 28px 24px;">
+        <p style="margin: 0 0 12px 0; font-size: 15px;">Hi ${escapeHtml(customerName || 'there')},</p>
+        <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #475569;">${escapeHtml(info.body)}</p>
+
+        <div style="background: #fbf9f6; border-radius: 12px; padding: 16px; margin-bottom: 24px; border: 1px solid #eee7dd;">
+          <p style="margin: 0; font-size: 11px; font-weight: bold; text-transform: uppercase; color: #A83E68;">Order Reference</p>
+          <p style="margin: 2px 0 10px 0; font-size: 18px; font-weight: bold; font-family: monospace; color: #35152F;">#${escapeHtml(orderId)}</p>
+          <p style="margin: 0; font-size: 11px; font-weight: bold; text-transform: uppercase; color: #A83E68;">Status</p>
+          <p style="margin: 2px 0 0 0; font-size: 16px; font-weight: bold; color: #35152F;">${escapeHtml(status)}</p>
+        </div>
+
+        ${itemsHtml ? `
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+          <thead>
+            <tr style="border-bottom: 2px solid #35152F; text-align: left;">
+              <th style="padding: 8px; font-size: 11px; text-transform: uppercase; color: #35152F;">Item</th>
+              <th style="padding: 8px; font-size: 11px; text-transform: uppercase; color: #35152F; text-align: center;">Qty</th>
+            </tr>
+          </thead>
+          <tbody>${itemsHtml}</tbody>
+        </table>` : ''}
+
+        <div style="border-top: 2px solid #35152F; padding-top: 14px; text-align: right;">
+          <p style="margin: 0; font-size: 13px; color: #64748b;">Order Total</p>
+          <p style="margin: 4px 0 0 0; font-size: 20px; font-weight: 900; color: #35152F;">AED ${Number(totalAmount || 0).toFixed(2)}</p>
+        </div>
+      </div>
+
+      <div style="background: #f7f5f1; border-top: 1px solid #eee7dd; padding: 18px 24px; text-align: center; font-size: 12px; color: #887b6e;">
+        <p style="margin: 0;">Vanta Dubai • Premium Shopping Delivered Across UAE</p>
+        <p style="margin: 4px 0 0 0;">Need help? WhatsApp us or reply to this email.</p>
+      </div>
+    </div>
+  </body>
+  </html>
+  `;
+}
+
+// Tell the customer their order status changed (Processing / Shipped / Delivered / Cancelled).
+export async function sendOrderStatusEmail(order) {
+  const customerEmail = String(order?.customerEmail || order?.shippingDetails?.email || '').trim();
+  if (!customerEmail.includes('@') || customerEmail.includes('example.com')) {
+    console.log(`[Mailer] Order ${order?.orderId}: no customer email, status email skipped.`);
+    return false;
+  }
+
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.log('[Mailer] SMTP credentials not fully configured in .env. Skipping status email.');
+    return false;
+  }
+
+  const info = STATUS_MESSAGES[order.status];
+  await transporter.sendMail({
+    from: `"Vanta Dubai" <${process.env.SMTP_USER}>`,
+    to: customerEmail,
+    subject: `${info ? info.emoji + ' ' : ''}Order #${order.orderId}: ${order.status}`,
+    html: buildOrderStatusHtml({
+      orderId: order.orderId,
+      customerName: order.customerName,
+      items: order.items,
+      totalAmount: order.totalAmount,
+      status: order.status
+    })
+  });
+  console.log(`[Mailer] Status "${order.status}" email sent to ${customerEmail} for order ${order.orderId}`);
+  return true;
+}

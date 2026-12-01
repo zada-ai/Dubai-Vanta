@@ -16,6 +16,7 @@ import {
   RiTimeLine,
   RiCheckboxCircleLine,
   RiTruckLine,
+  RiPercentLine,
   RiCloseCircleLine,
   RiUploadCloud2Line,
   RiRefreshLine,
@@ -84,6 +85,8 @@ const Admin = () => {
     deleteProduct, 
     clearAllProducts,
     toggleProductBadge,
+    setProductCharge,
+    setAllProductsCharge,
     uploadProductImage,
     triggerToast,
     authFetch,
@@ -981,7 +984,9 @@ const Admin = () => {
       images: prodImages,
       isFeatured: !!prod.isFeatured,
       isBestSeller: !!prod.isBestSeller,
-      isNewArrival: !!prod.isNewArrival
+      isNewArrival: !!prod.isNewArrival,
+      chargeDelivery: prod.chargeDelivery !== false,
+      chargeTax: prod.chargeTax !== false
     });
     setIsEditModalOpen(true);
   };
@@ -1023,7 +1028,9 @@ const Admin = () => {
       images: mergedImages,
       isFeatured: !!editingProduct.isFeatured,
       isBestSeller: !!editingProduct.isBestSeller,
-      isNewArrival: !!editingProduct.isNewArrival
+      isNewArrival: !!editingProduct.isNewArrival,
+      chargeDelivery: editingProduct.chargeDelivery !== false,
+      chargeTax: editingProduct.chargeTax !== false
     });
     setIsEditModalOpen(false);
     setEditingProduct(null);
@@ -1081,6 +1088,15 @@ const Admin = () => {
 
   // Counts for home display sections
   const featuredCount = (productsList || []).filter((p) => p.isFeatured).length;
+  const noDeliveryCount = (productsList || []).filter((p) => p.chargeDelivery === false).length;
+  const noTaxCount = (productsList || []).filter((p) => p.chargeTax === false).length;
+
+  const handleBulkCharge = (field, value) => {
+    const label = field === 'chargeDelivery' ? 'delivery charge (AED 15 per item)' : 'tax (8%)';
+    const count = (productsList || []).length;
+    if (!window.confirm(`Turn ${value ? 'ON' : 'OFF'} the ${label} for ALL ${count} products?`)) return;
+    setAllProductsCharge(field, value);
+  };
   const bestSellerCount = (productsList || []).filter((p) => p.isBestSeller).length;
   const newArrivalCount = (productsList || []).filter((p) => p.isNewArrival).length;
 
@@ -1097,6 +1113,8 @@ const Admin = () => {
     if (productBadgeFilter === 'featured') return !!p.isFeatured;
     if (productBadgeFilter === 'bestsellers') return !!p.isBestSeller;
     if (productBadgeFilter === 'newarrivals') return !!p.isNewArrival;
+    if (productBadgeFilter === 'nodelivery') return p.chargeDelivery === false;
+    if (productBadgeFilter === 'notax') return p.chargeTax === false;
     return true;
   });
 
@@ -1156,7 +1174,9 @@ const Admin = () => {
       sizes: ['Standard'],
       isFeatured: !!newProd.isFeatured,
       isBestSeller: !!newProd.isBestSeller,
-      isNewArrival: !!newProd.isNewArrival
+      isNewArrival: !!newProd.isNewArrival,
+      chargeDelivery: newProd.chargeDelivery !== false,
+      chargeTax: newProd.chargeTax !== false
     });
 
     setLinkColorsAdd(false);
@@ -3625,6 +3645,75 @@ const Admin = () => {
                 <RiSparklingFill className="w-3.5 h-3.5" />
                 New Arrivals ({newArrivalCount})
               </button>
+
+              <button
+                onClick={() => setProductBadgeFilter('nodelivery')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  productBadgeFilter === 'nodelivery'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-400 border border-sky-500/20 hover:bg-sky-100'
+                }`}
+              >
+                <RiTruckLine className="w-3.5 h-3.5" />
+                No Delivery Charge ({noDeliveryCount})
+              </button>
+
+              <button
+                onClick={() => setProductBadgeFilter('notax')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  productBadgeFilter === 'notax'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-100'
+                }`}
+              >
+                <RiPercentLine className="w-3.5 h-3.5" />
+                No Tax ({noTaxCount})
+              </button>
+            </div>
+
+            {/* Checkout charges: apply to every product at once */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                Checkout charges (all products):
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                  <RiTruckLine className="w-3.5 h-3.5 text-sky-600" /> Delivery AED 15/item
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleBulkCharge('chargeDelivery', true)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-400 border border-sky-500/20 hover:bg-sky-100 cursor-pointer"
+                >
+                  All ON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBulkCharge('chargeDelivery', false)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                >
+                  All OFF
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                  <RiPercentLine className="w-3.5 h-3.5 text-emerald-600" /> Tax 8%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleBulkCharge('chargeTax', true)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 hover:bg-emerald-100 cursor-pointer"
+                >
+                  All ON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBulkCharge('chargeTax', false)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                >
+                  All OFF
+                </button>
+              </div>
             </div>
           </div>
 
@@ -3656,6 +3745,7 @@ const Admin = () => {
                     <th className="py-3 px-4">Category</th>
                     <th className="py-3 px-4">Price</th>
                     <th className="py-3 px-4">Stock</th>
+                    <th className="py-3 px-4 text-center">Checkout Charges</th>
                     <th className="py-3 px-4 text-center">Home Showcase Badges (1-Click Toggle)</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -3663,7 +3753,7 @@ const Admin = () => {
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
                   {paginatedProducts.length === 0 ? (
                     <tr>
-                      <td colSpan="6" className="py-8 text-center text-slate-400 text-sm">
+                      <td colSpan="7" className="py-8 text-center text-slate-400 text-sm">
                         No products found matching your filter or search.
                       </td>
                     </tr>
@@ -3739,6 +3829,39 @@ const Admin = () => {
                           >
                             {p.stock} in stock
                           </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center justify-center gap-1.5">
+                            {/* Toggle Delivery Charge */}
+                            <button
+                              type="button"
+                              onClick={() => setProductCharge(p.id, 'chargeDelivery', p.chargeDelivery === false)}
+                              title={p.chargeDelivery !== false ? 'Delivery AED 15 per item is charged. Click to turn OFF' : 'No delivery charge. Click to charge AED 15 per item'}
+                              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                                p.chargeDelivery !== false
+                                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-400 border border-sky-500/30 hover:bg-sky-500/25 shadow-2xs'
+                                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 line-through hover:text-sky-600'
+                              }`}
+                            >
+                              <RiTruckLine className="w-3.5 h-3.5" />
+                              <span>Delivery</span>
+                            </button>
+
+                            {/* Toggle Tax */}
+                            <button
+                              type="button"
+                              onClick={() => setProductCharge(p.id, 'chargeTax', p.chargeTax === false)}
+                              title={p.chargeTax !== false ? 'Tax 8% is charged. Click to turn OFF' : 'No tax. Click to charge 8% tax'}
+                              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                                p.chargeTax !== false
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 shadow-2xs'
+                                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-400 line-through hover:text-emerald-600'
+                              }`}
+                            >
+                              <RiPercentLine className="w-3.5 h-3.5" />
+                              <span>Tax</span>
+                            </button>
+                          </div>
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="flex items-center justify-center gap-1.5">
@@ -5456,6 +5579,44 @@ const Admin = () => {
 
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Checkout Charges
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition ${
+                    newProd.chargeDelivery !== false
+                      ? 'border-sky-500 bg-sky-500/10 text-sky-900 dark:text-sky-200'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={newProd.chargeDelivery !== false}
+                      onChange={(e) => setNewProd({ ...newProd, chargeDelivery: e.target.checked })}
+                      className="rounded text-sky-500 focus:ring-sky-400"
+                    />
+                    <span className="text-xs font-bold flex items-center gap-1">
+                      <RiTruckLine className="w-3.5 h-3.5 text-sky-600" /> Delivery charge (AED 15 / item)
+                    </span>
+                  </label>
+                  <label className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition ${
+                    newProd.chargeTax !== false
+                      ? 'border-emerald-500 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={newProd.chargeTax !== false}
+                      onChange={(e) => setNewProd({ ...newProd, chargeTax: e.target.checked })}
+                      className="rounded text-emerald-500 focus:ring-emerald-400"
+                    />
+                    <span className="text-xs font-bold flex items-center gap-1">
+                      <RiPercentLine className="w-3.5 h-3.5 text-emerald-600" /> Tax (8%)
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
                   Description
                 </label>
                 <textarea
@@ -5958,6 +6119,44 @@ const Admin = () => {
                     />
                     <span className="text-xs font-bold flex items-center gap-1">
                       <RiSparklingFill className="w-3.5 h-3.5 text-indigo-500" /> New Arrival
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Checkout Charges
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition ${
+                    editingProduct.chargeDelivery !== false
+                      ? 'border-sky-500 bg-sky-500/10 text-sky-900 dark:text-sky-200'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={editingProduct.chargeDelivery !== false}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, chargeDelivery: e.target.checked })}
+                      className="rounded text-sky-500 focus:ring-sky-400"
+                    />
+                    <span className="text-xs font-bold flex items-center gap-1">
+                      <RiTruckLine className="w-3.5 h-3.5 text-sky-600" /> Delivery charge (AED 15 / item)
+                    </span>
+                  </label>
+                  <label className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition ${
+                    editingProduct.chargeTax !== false
+                      ? 'border-emerald-500 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
+                  }`}>
+                    <input
+                      type="checkbox"
+                      checked={editingProduct.chargeTax !== false}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, chargeTax: e.target.checked })}
+                      className="rounded text-emerald-500 focus:ring-emerald-400"
+                    />
+                    <span className="text-xs font-bold flex items-center gap-1">
+                      <RiPercentLine className="w-3.5 h-3.5 text-emerald-600" /> Tax (8%)
                     </span>
                   </label>
                 </div>

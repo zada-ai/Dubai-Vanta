@@ -4,6 +4,10 @@ import { getProductRatingSummary } from '../utils/reviewsGenerator';
 
 const AppContext = createContext();
 
+// Checkout charges (switchable per product in Admin > Products)
+export const DELIVERY_CHARGE_PER_ITEM = 15; // AED for every unit
+export const TAX_RATE = 0.08; // 8%
+
 export const defaultHeroSlides = [
   {
     id: 1,
@@ -161,8 +165,8 @@ Disallow: /*&search=`
 export const defaultFeatures = [
   {
     id: 1,
-    title: 'Free Shipping',
-    description: 'On all orders over AED 150',
+    title: 'UAE-Wide Delivery',
+    description: 'Flat AED 15 delivery per item',
     iconPreset: 'truck',
     customSvg: '',
     customIconUrl: ''
@@ -806,6 +810,10 @@ export const AppProvider = ({ children }) => {
           if (data.settings.logoUrl) {
             setStoreLogo(data.settings.logoUrl);
             localStorage.setItem('storeLogo', data.settings.logoUrl);
+          } else {
+            // Server has no custom logo: drop any copy that only ever lived in this browser
+            setStoreLogo(null);
+            localStorage.removeItem('storeLogo');
           }
           if (data.settings.storeName) {
             setStoreName(data.settings.storeName);
@@ -839,9 +847,10 @@ export const AppProvider = ({ children }) => {
             setSocialLinks(sanitized);
             localStorage.setItem('socialLinks', JSON.stringify(sanitized));
           }
+          // Old copy of the product list kept in settings: only a fallback when nothing else
+          // is loaded. /api/products (the products table) is the source of truth.
           if (data.settings.products && Array.isArray(data.settings.products) && data.settings.products.length > 0) {
-            setProductsList(data.settings.products);
-            localStorage.setItem('products', JSON.stringify(data.settings.products));
+            setProductsList((prev) => (prev && prev.length > 0 ? prev : data.settings.products));
           }
         }
       })
@@ -867,7 +876,14 @@ export const AppProvider = ({ children }) => {
       .then((data) => {
         if (data.success && Array.isArray(data.products) && data.products.length > 0) {
           setProductsList((prev) => {
-            if (prev && prev.length === data.products.length && prev[0]?.id === data.products[0]?.id) {
+            // Skip the update only when nothing a shopper sees or pays for has changed
+            const signature = (list) =>
+              list
+                .map((p) =>
+                  [p.id, p.name, p.price, p.discountPrice, p.stock, p.image, p.chargeDelivery !== false, p.chargeTax !== false, !!p.isFeatured, !!p.isBestSeller, !!p.isNewArrival].join('|')
+                )
+                .join(';');
+            if (prev && prev.length === data.products.length && signature(prev) === signature(data.products)) {
               return prev; // Identical, avoid re-rendering entire app
             }
             const enriched = data.products.map((p) => {
@@ -1063,44 +1079,33 @@ export const AppProvider = ({ children }) => {
   const uploadLogo = async (file) => {
     if (!file) return;
 
-    // Try backend upload
     const formData = new FormData();
     formData.append('logo', file);
 
-    try {
-      const response = await fetch('/api/settings/logo', {
-        method: 'POST',
-        body: formData
-      });
-      const data = await response.json();
+    // The logo must be saved on the server, otherwise only this browser would see it.
+    // Errors are thrown so the admin page shows what went wrong.
+    const response = await authFetch('/api/settings/logo', {
+      method: 'POST',
+      body: formData
+    });
+    const data = await response.json().catch(() => ({}));
 
-      if (data.success && data.logoUrl) {
-        setStoreLogo(data.logoUrl);
-        localStorage.setItem('storeLogo', data.logoUrl);
-        triggerToast('Logo uploaded to server successfully!', 'success');
-        return data.logoUrl;
-      } else {
-        throw new Error(data.message || 'Server upload failed');
+    if (!response.ok || !data.success || !data.logoUrl) {
+      if (response.status === 401 || response.status === 403) {
+        throw new Error('Your admin session has expired. Please log in again.');
       }
-    } catch (_) {
-      // Fallback: Local Base64 conversion
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const base64data = reader.result;
-          setStoreLogo(base64data);
-          localStorage.setItem('storeLogo', base64data);
-          triggerToast('Logo updated successfully!', 'success');
-          resolve(base64data);
-        };
-        reader.readAsDataURL(file);
-      });
+      throw new Error(data.message || `Server error (${response.status})`);
     }
+
+    setStoreLogo(data.logoUrl);
+    localStorage.setItem('storeLogo', data.logoUrl);
+    triggerToast('Logo saved! It is now live for all visitors.', 'success');
+    return data.logoUrl;
   };
 
   const resetLogo = async () => {
     try {
-      await fetch('/api/settings/logo', { method: 'DELETE' });
+      await authFetch('/api/settings/logo', { method: 'DELETE' });
     } catch (_) {}
     setStoreLogo(null);
     localStorage.removeItem('storeLogo');
@@ -1111,7 +1116,7 @@ export const AppProvider = ({ children }) => {
     setStoreName(name);
     localStorage.setItem('storeName', name);
     try {
-      await fetch('/api/settings', {
+      await authFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ storeName: name })
@@ -1124,7 +1129,7 @@ export const AppProvider = ({ children }) => {
     setShowLogoText(val);
     localStorage.setItem('showLogoText', JSON.stringify(val));
     try {
-      await fetch('/api/settings', {
+      await authFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ showLogoText: val })
@@ -1137,7 +1142,7 @@ export const AppProvider = ({ children }) => {
     setHeroSlides((prev) => {
       const next = prev.map((s) => (s.id === slideId ? { ...s, ...updatedFields } : s));
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ heroSlides: next })
@@ -1163,7 +1168,7 @@ export const AppProvider = ({ children }) => {
     setHeroSlides((prev) => {
       const next = [...prev, slideWithId];
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ heroSlides: next })
@@ -1183,7 +1188,7 @@ export const AppProvider = ({ children }) => {
       }
       const next = prev.filter((s) => s.id !== slideId);
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ heroSlides: next })
@@ -1198,7 +1203,7 @@ export const AppProvider = ({ children }) => {
     setHeroSlides(defaultHeroSlides);
     localStorage.setItem('heroSlides', JSON.stringify(defaultHeroSlides));
     try {
-      fetch('/api/settings', {
+      authFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ heroSlides: defaultHeroSlides })
@@ -1211,7 +1216,7 @@ export const AppProvider = ({ children }) => {
     setSeoSettings((prev) => {
       const next = { ...prev, ...newSeo };
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ seo: next })
@@ -1238,7 +1243,7 @@ export const AppProvider = ({ children }) => {
       };
       localStorage.setItem('seoSettings', JSON.stringify(next));
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ seo: next })
@@ -1258,7 +1263,7 @@ export const AppProvider = ({ children }) => {
       const next = { ...prev, ...updates };
       localStorage.setItem('promoBanner', JSON.stringify(next));
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ promoBanner: next })
@@ -1274,7 +1279,7 @@ export const AppProvider = ({ children }) => {
     const formData = new FormData();
     formData.append('image', file);
     try {
-      const res = await fetch('/api/settings/upload-image', {
+      const res = await authFetch('/api/settings/upload-image', {
         method: 'POST',
         body: formData
       });
@@ -1299,7 +1304,7 @@ export const AppProvider = ({ children }) => {
     setPromoBanner(defaultPromoBanner);
     localStorage.setItem('promoBanner', JSON.stringify(defaultPromoBanner));
     try {
-      fetch('/api/settings', {
+      authFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ promoBanner: defaultPromoBanner })
@@ -1313,7 +1318,7 @@ export const AppProvider = ({ children }) => {
     const formData = new FormData();
     formData.append('image', file);
     try {
-      const res = await fetch('/api/settings/upload-image', {
+      const res = await authFetch('/api/settings/upload-image', {
         method: 'POST',
         body: formData
       });
@@ -1339,7 +1344,7 @@ export const AppProvider = ({ children }) => {
     const formData = new FormData();
     formData.append('image', file);
     try {
-      const res = await fetch('/api/settings/upload-image', {
+      const res = await authFetch('/api/settings/upload-image', {
         method: 'POST',
         body: formData
       });
@@ -1365,7 +1370,7 @@ export const AppProvider = ({ children }) => {
     setFeatures((prev) => {
       const next = prev.map((f) => (f.id === featureId ? { ...f, ...updatedFields } : f));
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ features: next })
@@ -1380,7 +1385,7 @@ export const AppProvider = ({ children }) => {
     setFeatures(defaultFeatures);
     localStorage.setItem('features', JSON.stringify(defaultFeatures));
     try {
-      fetch('/api/settings', {
+      authFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ features: defaultFeatures })
@@ -1393,7 +1398,7 @@ export const AppProvider = ({ children }) => {
     setSocialLinks(nextLinks);
     localStorage.setItem('socialLinks', JSON.stringify(nextLinks));
     try {
-      await fetch('/api/settings', {
+      await authFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ socialLinks: nextLinks })
@@ -1406,7 +1411,7 @@ export const AppProvider = ({ children }) => {
     setSocialLinks(defaultSocialLinks);
     localStorage.setItem('socialLinks', JSON.stringify(defaultSocialLinks));
     try {
-      await fetch('/api/settings', {
+      await authFetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ socialLinks: defaultSocialLinks })
@@ -1420,7 +1425,7 @@ export const AppProvider = ({ children }) => {
     const formData = new FormData();
     formData.append('image', file);
     try {
-      const res = await fetch('/api/settings/upload-image', {
+      const res = await authFetch('/api/settings/upload-image', {
         method: 'POST',
         body: formData
       });
@@ -1447,7 +1452,7 @@ export const AppProvider = ({ children }) => {
     const formData = new FormData();
     formData.append('image', file);
     try {
-      const res = await fetch('/api/settings/upload-image', {
+      const res = await authFetch('/api/settings/upload-image', {
         method: 'POST',
         body: formData
       });
@@ -1496,7 +1501,7 @@ export const AppProvider = ({ children }) => {
       const next = [productWithId, ...prev];
       localStorage.setItem('products', JSON.stringify(next));
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ products: next })
@@ -1507,7 +1512,7 @@ export const AppProvider = ({ children }) => {
 
     // Persist directly into MySQL products table
     try {
-      await fetch('/api/products', {
+      await authFetch('/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(productWithId)
@@ -1523,7 +1528,7 @@ export const AppProvider = ({ children }) => {
       const next = prev.map((p) => (String(p.id) === String(productId) ? { ...p, ...updatedFields } : p));
       localStorage.setItem('products', JSON.stringify(next));
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ products: next })
@@ -1534,7 +1539,7 @@ export const AppProvider = ({ children }) => {
 
     // Update in MySQL products table
     try {
-      await fetch(`/api/products/${productId}`, {
+      await authFetch(`/api/products/${productId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updatedFields)
@@ -1557,13 +1562,16 @@ export const AppProvider = ({ children }) => {
         return p;
       });
       localStorage.setItem('products', JSON.stringify(next));
-      try {
-        fetch('/api/settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ products: next })
-        });
-      } catch (_) {}
+      // Save to the products table (the storefront's source of truth)
+      authFetch(`/api/products/${productId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [badgeKey]: newState })
+      })
+        .then((res) => {
+          if (!res.ok) triggerToast('Could not save this change on the server. Please log in again and retry.', 'error');
+        })
+        .catch(() => triggerToast('Could not reach the server. The change was not saved.', 'error'));
       const badgeLabel =
         badgeKey === 'isFeatured'
           ? 'Featured'
@@ -1578,12 +1586,60 @@ export const AppProvider = ({ children }) => {
     });
   };
 
+  // field: 'chargeDelivery' | 'chargeTax'
+  const setProductCharge = async (productId, field, value) => {
+    const previous = productsList;
+    const apply = (list) => {
+      const next = list.map((p) => (String(p.id) === String(productId) ? { ...p, [field]: value } : p));
+      try {
+        localStorage.setItem('products', JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    };
+    setProductsList(apply);
+
+    const label = field === 'chargeDelivery' ? 'Delivery charge' : 'Tax';
+    try {
+      const res = await authFetch(`/api/products/${productId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [field]: value })
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
+      triggerToast(`${label} ${value ? 'ON' : 'OFF'}`, value ? 'success' : 'info');
+    } catch (err) {
+      setProductsList(previous);
+      triggerToast(`${label} not saved: ${err.message}`, 'error');
+    }
+  };
+
+  // Apply delivery / tax ON or OFF to every product at once
+  const setAllProductsCharge = async (field, value) => {
+    const previous = productsList;
+    setProductsList((list) => list.map((p) => ({ ...p, [field]: value })));
+
+    const label = field === 'chargeDelivery' ? 'Delivery charge' : 'Tax';
+    try {
+      const res = await authFetch('/api/products/charges', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [field]: value })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+      triggerToast(`${label} turned ${value ? 'ON' : 'OFF'} for all ${data.changed} products`, 'success');
+    } catch (err) {
+      setProductsList(previous);
+      triggerToast(`${label} not saved: ${err.message}`, 'error');
+    }
+  };
+
   const deleteProduct = async (productId) => {
     setProductsList((prev) => {
       const next = prev.filter((p) => String(p.id) !== String(productId));
       localStorage.setItem('products', JSON.stringify(next));
       try {
-        fetch('/api/settings', {
+        authFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ products: next })
@@ -1594,7 +1650,7 @@ export const AppProvider = ({ children }) => {
 
     // Delete from MySQL products table
     try {
-      await fetch(`/api/products/${productId}`, { method: 'DELETE' });
+      await authFetch(`/api/products/${productId}`, { method: 'DELETE' });
     } catch (_) {}
 
     triggerToast('Product deleted.', 'info');
@@ -1602,7 +1658,7 @@ export const AppProvider = ({ children }) => {
 
   const clearAllProducts = async () => {
     try {
-      await fetch('/api/products', { method: 'DELETE' });
+      await authFetch('/api/products', { method: 'DELETE' });
     } catch (_) {}
     setProductsList([]);
     try {
@@ -1630,17 +1686,19 @@ export const AppProvider = ({ children }) => {
       prev.map((ord) => (ord.orderId === orderId ? { ...ord, status: newStatus } : ord))
     );
     try {
-      await (authFetch ? authFetch(`/api/orders/${orderId}/status`, {
+      const res = await authFetch(`/api/orders/${orderId}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus })
-      }) : fetch(`/api/orders/${orderId}/status`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus })
-      }));
-    } catch (_) {}
-    triggerToast(`Order ${orderId} updated to ${newStatus}`, 'success');
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.message || `HTTP ${res.status}`);
+      }
+      triggerToast(`Order ${orderId} updated to ${newStatus}`, 'success');
+    } catch (err) {
+      triggerToast(`Order ${orderId} status not saved: ${err.message}`, 'error');
+    }
   };
 
   // Cart operations
@@ -1759,17 +1817,40 @@ export const AppProvider = ({ children }) => {
     return 0;
   };
 
-  const getShippingCost = () => {
-    const subtotal = getCartSubtotal();
-    if (subtotal === 0) return 0;
-    return subtotal > 150 ? 0 : 15.00; // Free shipping over $150
+  // Admin can switch delivery / tax off per product. Read the live product so a change in the
+  // admin also applies to items already sitting in a customer's cart.
+  const getChargeFlags = (item) => {
+    const live = productsList.find((p) => String(p.id) === String(item.id));
+    const source = live || item;
+    return {
+      delivery: source.chargeDelivery !== false,
+      tax: source.chargeTax !== false
+    };
   };
 
-  const getTaxAmount = () => {
-    const subtotal = getCartSubtotal();
-    const discount = getCartDiscount();
-    return Math.max(0, (subtotal - discount) * 0.08); // 8% sales tax
+  // Delivery: fixed AED 15 for every unit of a product that has delivery charges on.
+  const calculateShipping = (items) =>
+    items.reduce((total, item) => {
+      return getChargeFlags(item).delivery ? total + DELIVERY_CHARGE_PER_ITEM * (item.quantity || 1) : total;
+    }, 0);
+
+  // Tax: only on products with tax on. A coupon discount is shared across items by value.
+  const calculateTax = (items, discount = 0) => {
+    let subtotal = 0;
+    let taxable = 0;
+    items.forEach((item) => {
+      const line = (item.discountPrice || item.price || 0) * (item.quantity || 1);
+      subtotal += line;
+      if (getChargeFlags(item).tax) taxable += line;
+    });
+    if (subtotal <= 0 || taxable <= 0) return 0;
+    const taxableDiscount = Math.min(discount, subtotal) * (taxable / subtotal);
+    return Math.max(0, (taxable - taxableDiscount) * TAX_RATE);
   };
+
+  const getShippingCost = () => calculateShipping(cart);
+
+  const getTaxAmount = () => calculateTax(cart, getCartDiscount());
 
   const getCartTotal = () => {
     const subtotal = getCartSubtotal();
@@ -2028,10 +2109,10 @@ export const AppProvider = ({ children }) => {
         const p = item.discountPrice || item.price || 0;
         return acc + p * (item.quantity || 1);
       }, 0);
-      shippingVal = subtotalVal > 150 ? 0 : 15.00;
-      taxVal = 0;
+      shippingVal = calculateShipping(orderItems);
+      taxVal = calculateTax(orderItems);
       discountVal = 0;
-      finalTotalVal = customTotal !== null ? customTotal : (subtotalVal + shippingVal);
+      finalTotalVal = customTotal !== null ? customTotal : (subtotalVal + shippingVal + taxVal);
     } else {
       subtotalVal = getCartSubtotal();
       shippingVal = getShippingCost();
@@ -2126,6 +2207,8 @@ export const AppProvider = ({ children }) => {
         clearAllProducts,
         fetchProductsFromApi,
         toggleProductBadge,
+        setProductCharge,
+        setAllProductsCharge,
         uploadProductImage,
         updateOrderStatus,
         storeLogo,
@@ -2188,6 +2271,8 @@ export const AppProvider = ({ children }) => {
         getCartDiscount,
         getShippingCost,
         getTaxAmount,
+        calculateShipping,
+        calculateTax,
         getCartTotal
       }}
     >

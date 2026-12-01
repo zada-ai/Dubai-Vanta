@@ -29,6 +29,7 @@ import {
   getOrderById,
   createOrderInDb,
   updateOrderStatusInDb,
+  setProductChargeFlags,
   getAllCategories,
   createCategoryInDb,
   deleteCategoryInDb,
@@ -44,7 +45,7 @@ import {
   deleteSettingKey 
 } from './db.js';
 import { registerSeoRoutes } from './seo.js';
-import { sendOrderEmails } from './mailer.js';
+import { sendOrderEmails, sendOrderStatusEmail } from './mailer.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -637,7 +638,12 @@ app.get('/api/auth/users', requireAdmin, async (req, res) => {
 async function getRequesterUser(req) {
   try {
     const authHeader = req.headers['authorization'];
-    const bearerToken = authHeader && authHeader.split(' ')[1];
+    // Some proxies (Apache/Passenger) strip Authorization, so the client also sends the
+    // token as X-Access-Token and ?access_token=.
+    const bearerToken =
+      (authHeader && authHeader.split(' ')[1]) ||
+      req.headers['x-access-token'] ||
+      (typeof req.query?.access_token === 'string' ? req.query.access_token : null);
     if (bearerToken) {
       try {
         const decoded = jwt.verify(bearerToken, JWT_ACCESS_SECRET);
@@ -770,6 +776,28 @@ app.post('/api/products', requireAdmin, async (req, res) => {
     res.status(201).json({ success: true, product: newProd });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
+  }
+});
+
+// Turn delivery / tax charging on or off. Body: { chargeDelivery?, chargeTax?, ids? }
+// Without `ids` the change applies to every product.
+app.post('/api/products/charges', requireAdmin, async (req, res) => {
+  try {
+    const { chargeDelivery, chargeTax, ids } = req.body || {};
+    const updates = {};
+    if (typeof chargeDelivery === 'boolean') updates.chargeDelivery = chargeDelivery;
+    if (typeof chargeTax === 'boolean') updates.chargeTax = chargeTax;
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ success: false, message: 'Send chargeDelivery and/or chargeTax as true or false.' });
+    }
+    if (ids !== undefined && !Array.isArray(ids)) {
+      return res.status(400).json({ success: false, message: 'ids must be a list of product ids.' });
+    }
+    const changed = await setProductChargeFlags({ ids: Array.isArray(ids) ? ids : null, ...updates });
+    cache.del('products');
+    res.json({ success: true, changed });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
   }
 });
 
@@ -1136,8 +1164,19 @@ app.post('/api/orders', orderLimiter, authenticateOptionalToken, async (req, res
 app.put('/api/orders/:id/status', requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
+    if (typeof status !== 'string' || !status.trim()) {
+      return res.status(400).json({ success: false, message: 'A status is required.' });
+    }
+    const before = await getOrderById(req.params.id);
     await updateOrderStatusInDb(req.params.id, status);
     res.json({ success: true, message: `Order status updated to ${status}` });
+
+    // Email the customer about the new status in the background (only when it actually changed)
+    if (before && before.orderId === req.params.id && before.status !== status) {
+      sendOrderStatusEmail({ ...before, status }).catch((err) =>
+        console.error('[Mailer] Status email error:', err.message)
+      );
+    }
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
   }
