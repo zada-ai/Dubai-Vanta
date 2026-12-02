@@ -686,20 +686,6 @@ const ProductView = ({ id, product, products }) => {
                         <RiAddLine className="w-4 h-4" />
                       </button>
                     </div>
-
-                    {/* Mobile Wishlist Toggle Button */}
-                    <button
-                      type="button"
-                      onClick={() => toggleWishlist(product)}
-                      className="sm:hidden h-11 w-11 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 hover:text-rose-500 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 transition flex items-center justify-center cursor-pointer shadow-2xs"
-                      aria-label="Add to Wishlist"
-                    >
-                      {isWishlisted ? (
-                        <RiHeartFill className="w-5 h-5 text-rose-500" />
-                      ) : (
-                        <RiHeartLine className="w-5 h-5" />
-                      )}
-                    </button>
                   </div>
 
                   {/* Add to Cart Button */}
@@ -727,20 +713,6 @@ const ProductView = ({ id, product, products }) => {
                       <RiHandCoinLine className="w-4 h-4" />
                     </span>
                     <span>Order with Cash on Delivery</span>
-                  </button>
-
-                  {/* Desktop Wishlist Toggle Button */}
-                  <button
-                    type="button"
-                    onClick={() => toggleWishlist(product)}
-                    className="hidden sm:flex h-12 w-12 shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 hover:text-rose-500 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800 transition items-center justify-center cursor-pointer shadow-2xs"
-                    aria-label="Add to Wishlist"
-                  >
-                    {isWishlisted ? (
-                      <RiHeartFill className="w-5 h-5 text-rose-500" />
-                    ) : (
-                      <RiHeartLine className="w-5 h-5" />
-                    )}
                   </button>
                 </div>
               </div>

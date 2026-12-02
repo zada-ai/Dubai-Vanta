@@ -2,11 +2,11 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import RatingComponent from './RatingComponent';
-import { RiHeartLine, RiHeartFill, RiShoppingBagLine, RiHandCoinLine } from 'react-icons/ri';
+import { RiShoppingBagLine, RiHandCoinLine } from 'react-icons/ri';
 
 const ProductCard = ({ product }) => {
   const navigate = useNavigate();
-  const { addToCart, wishlist, toggleWishlist } = useApp();
+  const { addToCart } = useApp();
 
   const [activeImgIndex, setActiveImgIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -79,7 +79,6 @@ const ProductCard = ({ product }) => {
     touchStartX.current = null;
   };
 
-  const isWishlisted = wishlist.some((item) => item.id === product.id);
   const discountPrice = product.discountPrice;
   const isDiscounted = discountPrice && discountPrice < product.price;
 
@@ -157,22 +156,6 @@ const ProductCard = ({ product }) => {
             -{product.discountPercentage || Math.round((1 - discountPrice / product.price) * 100)}%
           </span>
         )}
-
-        {/* Wishlist Button */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleWishlist(product);
-          }}
-          className="absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 p-1 sm:p-2 rounded-full bg-white/80 dark:bg-slate-900/80 backdrop-blur-xs text-slate-600 dark:text-slate-300 hover:text-[#A83E68] dark:hover:text-[#A83E68] shadow-2xs hover:shadow-xs transition-all duration-200 z-10 cursor-pointer"
-          aria-label="Add to wishlist"
-        >
-          {isWishlisted ? (
-            <RiHeartFill className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#A83E68]" />
-          ) : (
-            <RiHeartLine className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-          )}
-        </button>
       </div>
 
       {/* Content Section */}
