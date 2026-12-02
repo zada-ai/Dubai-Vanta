@@ -502,6 +502,7 @@ export async function getAllProducts() {
     isFeatured: !!r.is_featured,
     isBestSeller: !!r.is_bestseller,
     isNewArrival: !!r.is_new,
+    slug: r.slug || null,
     // Missing column (old database) means "charge it", matching the column default
     chargeDelivery: r.charge_delivery === undefined || r.charge_delivery === null ? true : !!Number(r.charge_delivery),
     chargeTax: r.charge_tax === undefined || r.charge_tax === null ? false : !!Number(r.charge_tax),

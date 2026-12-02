@@ -348,6 +348,124 @@ function build_status_email_html($orderId, $customerName, $items, $total, $statu
         . '<p style="margin:4px 0 0 0;">Need help? WhatsApp us or reply to this email.</p></div></div></body></html>';
 }
 
+// One-time follow-up to the brand cleanup: "| AeroStore Dubai" became "| Vanta Dubai Dubai"
+try {
+    $dupDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_brand_dupe_2026_12' LIMIT 1")->fetchColumn();
+    if (!$dupDone) {
+        $row = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'seo' LIMIT 1")->fetchColumn();
+        if ($row !== false) {
+            $fixed = str_replace(['Vanta Dubai Dubai', 'VANTA DUBAI Dubai', 'vanta dubai dubai'], ['Vanta Dubai', 'VANTA DUBAI', 'vanta dubai'], (string)$row);
+            if ($fixed !== $row) {
+                $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('seo', :v, 'brand_dupe_2026_12')")->execute([':v' => $row]);
+                $pdo->prepare("UPDATE settings SET `value` = :v WHERE `key` = 'seo'")->execute([':v' => $fixed]);
+            }
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_brand_dupe_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] brand dupe fix notice: ' . $e->getMessage());
+}
+
+// One-time (task D10): replace the demo hero slides with three real products.
+// Only runs while the saved slides are still the template ones, so admin edits are never overwritten.
+try {
+    $heroDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_hero_products_2026_12' LIMIT 1")->fetchColumn();
+    if (!$heroDone) {
+        $current = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'heroSlides' LIMIT 1")->fetchColumn();
+        $isDemo = $current === false || preg_match('/AeroSound|Vanta Chrono|Royal Oud|images\.unsplash\.com/i', (string)$current);
+        if ($isDemo) {
+            $img = 'https://new.arabiadropship.com/public/assets/images/products';
+            // Same content and gradient classes as src/data/heroSlides.js
+            $slides = [
+                ['id' => 1, 'title' => 'IPL Laser Hair Removal Device', 'subtitle' => 'Beauty · At-home IPL',
+                 'description' => '999,999 flashes, 5 energy levels and a large LCD screen. For women and men, with Cash on Delivery across the UAE.',
+                 'image' => "$img/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg",
+                 'link' => '/product/ipl-laser-hair-removal-device-for-women-and-men', 'btnText' => 'Shop Now',
+                 'bgColor' => 'from-[#3B1530] via-[#B04A72] to-[#F0B3C6]', 'textColor' => 'text-white'],
+                ['id' => 2, 'title' => 'Haino Teko G9 Mini Smart Watch', 'subtitle' => 'Watches · Rose Gold Edition',
+                 'description' => 'Sleek rose gold design with fitness tracking for steps, distance and calories, and a long-lasting battery.',
+                 'image' => "$img/haino-teko-mini-g9-smart-watch-430-756.jpg",
+                 'link' => '/product/haino-teko-mini-g9-smart-watch', 'btnText' => 'Shop Now',
+                 'bgColor' => 'from-[#2A1A14] via-[#8A5A44] to-[#E3B48C]', 'textColor' => 'text-white'],
+                ['id' => 3, 'title' => '3-in-1 Magnetic Wireless Charger', 'subtitle' => 'Electronics · 15W fast charging',
+                 'description' => 'Charge your phone, smartwatch and earbuds at once on a magnetic, rotatable stand.',
+                 'image' => "$img/nn2_68d52d8745f94.jpg",
+                 'link' => '/product/new-generation-3-in-1-magnetic-pop-up-design-wireless-charger', 'btnText' => 'Shop Now',
+                 'bgColor' => 'from-[#0B1E2D] via-[#13505B] to-[#2FA37A]', 'textColor' => 'text-white'],
+            ];
+            if ($current !== false) {
+                $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('heroSlides', :v, 'hero_products_2026_12')")->execute([':v' => $current]);
+            }
+            $pdo->prepare("INSERT INTO settings (`key`, `value`) VALUES ('heroSlides', :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)")
+                ->execute([':v' => json_encode($slides, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_hero_products_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] hero products notice: ' . $e->getMessage());
+}
+
+// One-time: the features bar still promised "Free Shipping on all orders over AED 150",
+// but delivery is a flat AED 15 per item. Only the template wording is replaced.
+try {
+    $featDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_features_delivery_2026_12' LIMIT 1")->fetchColumn();
+    if (!$featDone) {
+        $feat = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'features' LIMIT 1")->fetchColumn();
+        if ($feat !== false && strpos((string)$feat, 'On all orders over AED 150') !== false) {
+            $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('features', :v, 'features_delivery_2026_12')")->execute([':v' => $feat]);
+            $newFeat = str_replace(['"Free Shipping"', 'On all orders over AED 150'], ['"UAE-Wide Delivery"', 'Flat AED 15 delivery per item'], (string)$feat);
+            $pdo->prepare("UPDATE settings SET `value` = :v WHERE `key` = 'features'")->execute([':v' => $newFeat]);
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_features_delivery_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] features delivery notice: ' . $e->getMessage());
+}
+
+// ---- Product slugs (task D5): readable URLs like /product/electronic-musical-boxing-machine ----
+function slugify_text($text) {
+    $t = strtolower(trim((string)$text));
+    if (function_exists('iconv')) {
+        $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $t);
+        if ($converted !== false) $t = strtolower($converted);
+    }
+    $t = preg_replace('/[^a-z0-9]+/', '-', $t);
+    $t = trim($t, '-');
+    if (strlen($t) > 80) $t = rtrim(substr($t, 0, 80), '-');
+    return $t !== '' ? $t : 'product';
+}
+
+// A slug no other product uses: name-based, then -2, -3 ...
+function unique_product_slug($pdo, $name, $excludeId = null) {
+    $base = slugify_text($name);
+    $slug = $base;
+    $n = 2;
+    $check = $pdo->prepare('SELECT 1 FROM products WHERE slug = :s AND id <> :id LIMIT 1');
+    while (true) {
+        $check->execute([':s' => $slug, ':id' => (string)($excludeId ?? '')]);
+        if (!$check->fetchColumn()) return $slug;
+        $slug = $base . '-' . $n++;
+    }
+}
+
+// One-time: add the slug column and give every product a slug
+try {
+    $slugsDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_product_slugs_2026_12' LIMIT 1")->fetchColumn();
+    if (!$slugsDone) {
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN slug VARCHAR(191) NULL"); } catch (Throwable $e) {}
+        try { $pdo->exec("CREATE UNIQUE INDEX idx_products_slug ON products (slug)"); } catch (Throwable $e) {}
+        $rows = $pdo->query("SELECT id, name FROM products WHERE slug IS NULL OR slug = '' ORDER BY created_at ASC, id ASC")->fetchAll();
+        $set = $pdo->prepare('UPDATE products SET slug = :s WHERE id = :id');
+        foreach ($rows as $r) {
+            $set->execute([':s' => unique_product_slug($pdo, $r['name'], $r['id']), ':id' => $r['id']]);
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_product_slugs_2026_12', 'true')");
+        @unlink(__DIR__ . '/storage/cache/sitemap.xml');
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] product slugs notice: ' . $e->getMessage());
+}
+
 // One-time brand cleanup (Dec 2026, task D1): the settings still carried the AeroStore template.
 // - store name, SEO titles, canonicals and schema move to Vanta Dubai / vantadubai.com
 // - the template email and phone are blanked (no invented contact details; the owner fills real ones)
@@ -379,6 +497,8 @@ try {
             $v = str_replace(['support@aerostore.com', 'admin@aerostore.com', '+971 4 123 4567', '+971 4 999 0000'], '', $v);
             $v = str_ireplace(['https://www.aerostore.com', 'https://aerostore.com', 'http://aerostore.com', 'www.aerostore.com', 'aerostore.com'], ['https://vantadubai.com', 'https://vantadubai.com', 'https://vantadubai.com', 'vantadubai.com', 'vantadubai.com'], $v);
             $v = str_replace(['AEROSTORE', 'AeroStore', 'Aerostore', 'aerostore', 'aero store'], ['VANTA DUBAI', 'Vanta Dubai', 'Vanta Dubai', 'vanta dubai', 'vanta dubai'], $v);
+            // "AeroStore Dubai" would otherwise become "Vanta Dubai Dubai"
+            $v = str_replace(['Vanta Dubai Dubai', 'VANTA DUBAI Dubai', 'vanta dubai dubai'], ['Vanta Dubai', 'VANTA DUBAI', 'vanta dubai'], $v);
             $v = str_replace(['"/product/1"', '\/product\/1"'], ['"/shop"', '\/shop"'], $v);
             if ($row['key'] === 'storeName') $v = 'Vanta Dubai';
             if ($v !== $row['value']) $update->execute([':k' => $row['key'], ':v' => $v]);
@@ -765,6 +885,23 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 header('Content-Type: application/json; charset=utf-8');
 
+// GET /product/<uuid> (rewritten here by .htaccess, task D5): 301 to /product/<slug>.
+// Without a slug the normal app page is served, so the link never breaks.
+if ($method === 'GET' && preg_match('#^/product/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/?$#', $path, $pm)) {
+    try {
+        $q = $pdo->prepare('SELECT slug FROM products WHERE id = :id LIMIT 1');
+        $q->execute([':id' => $pm[1]]);
+        $slug = $q->fetchColumn();
+        if ($slug) {
+            header('Location: https://vantadubai.com/product/' . rawurlencode($slug), true, 301);
+            exit;
+        }
+    } catch (Throwable $e) {}
+    header('Content-Type: text/html; charset=utf-8');
+    readfile(__DIR__ . '/index.html');
+    exit;
+}
+
 // GET /sitemap.xml (rewritten here by .htaccess): every public page, category, product and blog post.
 // Links use the bare domain (www is 301-redirected) and the URL formats the site uses today.
 if ($method === 'GET' && $path === '/sitemap.xml') {
@@ -787,14 +924,15 @@ if ($method === 'GET' && $path === '/sitemap.xml') {
         };
         $today = date('Y-m-d');
         foreach ([['/', 'daily', '1.0'], ['/shop', 'daily', '0.9'], ['/blogs', 'weekly', '0.6'],
-                  ['/about', 'monthly', '0.5'], ['/contact', 'monthly', '0.5'], ['/faq', 'monthly', '0.5']] as $p) {
+                  ['/about', 'monthly', '0.5'], ['/contact', 'monthly', '0.5'], ['/faq', 'monthly', '0.5'],
+                  ['/shipping', 'monthly', '0.4'], ['/returns', 'monthly', '0.4'], ['/privacy', 'yearly', '0.3'], ['/terms', 'yearly', '0.3']] as $p) {
             $add($p[0], $today, $p[1], $p[2]);
         }
         foreach ($pdo->query('SELECT id, created_at FROM categories ORDER BY name')->fetchAll() as $c) {
-            $add('/shop?category=' . rawurlencode($c['id']), $day($c['created_at'] ?? null), 'daily', '0.8');
+            $add('/category/' . rawurlencode($c['id']), $day($c['created_at'] ?? null), 'daily', '0.8');
         }
-        foreach ($pdo->query('SELECT id, created_at FROM products ORDER BY created_at DESC')->fetchAll() as $p) {
-            $add('/product/' . rawurlencode($p['id']), $day($p['created_at'] ?? null), 'weekly', '0.7');
+        foreach ($pdo->query('SELECT id, slug, created_at FROM products ORDER BY created_at DESC')->fetchAll() as $p) {
+            $add('/product/' . rawurlencode($p['slug'] ?: $p['id']), $day($p['created_at'] ?? null), 'weekly', '0.7');
         }
         try {
             foreach ($pdo->query('SELECT slug, id, updated_at, created_at FROM blogs WHERE is_published = 1')->fetchAll() as $b) {
@@ -931,6 +1069,7 @@ if ($method === 'GET' && preg_match('#^/api/products/?$#', $path)) {
                 'isNewArrival' => (bool)$r['is_new'],
                 'chargeDelivery' => !array_key_exists('charge_delivery', $r) || $r['charge_delivery'] === null ? true : (bool)$r['charge_delivery'],
                 'chargeTax' => array_key_exists('charge_tax', $r) && $r['charge_tax'] !== null ? (bool)$r['charge_tax'] : false,
+                'slug' => $r['slug'] ?? null,
                 'createdAt' => $r['created_at']
             ];
         }, $rows);
@@ -1156,6 +1295,7 @@ if ($method === 'GET' && preg_match('#^/api/products/([^/]+)$#', $path, $matches
                 'isNewArrival' => (bool)$r['is_new'],
                 'chargeDelivery' => !array_key_exists('charge_delivery', $r) || $r['charge_delivery'] === null ? true : (bool)$r['charge_delivery'],
                 'chargeTax' => array_key_exists('charge_tax', $r) && $r['charge_tax'] !== null ? (bool)$r['charge_tax'] : false,
+                'slug' => $r['slug'] ?? null,
                 'createdAt' => $r['created_at']
             ];
             echo json_encode(['success' => true, 'product' => $product]);
@@ -1178,6 +1318,7 @@ if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
         echo json_encode(['success' => false, 'message' => 'Product name and price are required']);
         exit;
     }
+    if (mb_strlen(trim((string)$body['name'])) > 75) deny(400, 'Product title must be 75 characters or less.');
     try {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN color_images LONGTEXT NULL"); } catch (Throwable $e) {}
         $id = !empty($body['id']) ? (string)$body['id'] : generate_uuid_v4();
@@ -1188,7 +1329,7 @@ if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
         $colorsVal = isset($body['colors']) ? (is_array($body['colors']) ? json_encode($body['colors']) : (string)$body['colors']) : '[]';
         $colorImagesVal = isset($body['colorImages']) ? (is_string($body['colorImages']) ? $body['colorImages'] : json_encode($body['colorImages'])) : '{}';
 
-        $stmt = $pdo->prepare("INSERT INTO products (id, sku, name, brand, category, price, discount_price, stock, colors, color_images, image, alt_text, description, is_featured, is_bestseller, is_new, charge_delivery, charge_tax) VALUES (:id, :sku, :name, :brand, :category, :price, :discount_price, :stock, :colors, :color_images, :image, :alt_text, :description, :is_featured, :is_bestseller, :is_new, :charge_delivery, :charge_tax)");
+        $stmt = $pdo->prepare("INSERT INTO products (id, sku, name, brand, category, price, discount_price, stock, colors, color_images, image, alt_text, description, is_featured, is_bestseller, is_new, charge_delivery, charge_tax, slug) VALUES (:id, :sku, :name, :brand, :category, :price, :discount_price, :stock, :colors, :color_images, :image, :alt_text, :description, :is_featured, :is_bestseller, :is_new, :charge_delivery, :charge_tax, :slug)");
         $stmt->execute([
             ':id' => $id,
             ':sku' => $sku,
@@ -1207,7 +1348,8 @@ if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
             ':is_bestseller' => !empty($body['isBestSeller']) ? 1 : 0,
             ':is_new' => isset($body['isNewArrival']) ? (!empty($body['isNewArrival']) ? 1 : 0) : 1,
             ':charge_delivery' => (isset($body['chargeDelivery']) && $body['chargeDelivery'] === false) ? 0 : 1,
-            ':charge_tax' => (isset($body['chargeTax']) && $body['chargeTax'] === true) ? 1 : 0
+            ':charge_tax' => (isset($body['chargeTax']) && $body['chargeTax'] === true) ? 1 : 0,
+            ':slug' => unique_product_slug($pdo, !empty($body['slug']) ? $body['slug'] : $body['name'], $id)
         ]);
         echo json_encode(['success' => true, 'id' => $id, 'sku' => $sku]);
         exit;
@@ -1266,6 +1408,7 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/products/([
     if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
     $prodId = urldecode($matches[1]);
     $body = json_decode($input, true) ?: [];
+    if (isset($body['name']) && mb_strlen(trim((string)$body['name'])) > 75) deny(400, 'Product title must be 75 characters or less.');
     try {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN color_images LONGTEXT NULL"); } catch (Throwable $e) {}
         $imagesArr = (!empty($body['images']) && is_array($body['images'])) ? array_values(array_filter($body['images'])) : null;

@@ -29,7 +29,7 @@ const avatarFallback = (name) =>
   `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(name || 'User')}`;
 
 const Home = () => {
-  const { productsList, features, categories: appCategories, promoBanner, user, triggerToast, reviews } = useApp();
+  const { productsList, features, categories: appCategories, promoBanner, user, triggerToast, reviews, showRatings } = useApp();
   const products = useMemo(() => productsList || [], [productsList]);
   const categories = (appCategories && appCategories.length > 0) ? appCategories : initialCategories;
   const [showAllCategories, setShowAllCategories] = useState(false);
@@ -306,7 +306,7 @@ const Home = () => {
 
       {/* ───────── Testimonials Card Decks ───────── */}
       <motion.div {...fadeUp}>
-        <TestimonialsDecks />
+        {showRatings && <TestimonialsDecks />}
       </motion.div>
     </div>
   );

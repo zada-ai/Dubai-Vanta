@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { productPath } from '../utils/productUrl';
 import EmptyState from '../components/EmptyState';
 import Breadcrumb from '../components/Breadcrumb';
 import { 
@@ -97,7 +98,7 @@ const Cart = () => {
                           {item.brand}
                         </span>
                         <h4 className="text-sm font-bold text-slate-850 dark:text-slate-100 truncate hover:text-primary-600">
-                          <Link to={`/product/${item.id}`}>{item.name}</Link>
+                          <Link to={productPath(item)}>{item.name}</Link>
                         </h4>
                         <div className="flex items-center gap-2 mt-1">
                           <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-350">

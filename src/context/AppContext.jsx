@@ -3,6 +3,7 @@ import { coupons, products, categories as defaultCategories, testimonials as def
 import { getProductRatingSummary } from '../utils/reviewsGenerator';
 import { mergePageContent } from '../data/pageContentDefaults';
 import { getSiteOrigin, DEFAULT_SITE_ORIGIN } from '../utils/siteUrl';
+import { productHeroSlides } from '../data/heroSlides';
 
 const AppContext = createContext();
 
@@ -10,41 +11,8 @@ const AppContext = createContext();
 export const DELIVERY_CHARGE_PER_ITEM = 15; // AED for every unit
 export const TAX_RATE = 0.08; // 8%
 
-export const defaultHeroSlides = [
-  {
-    id: 1,
-    title: 'AeroSound Max Pro',
-    subtitle: 'THE FUTURE OF ACOUSTICS',
-    description: 'Experience pure acoustic bliss with active noise cancellation and bespoke Champagne Gold detailing. Up to 40 hours of battery life.',
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&auto=format&fit=crop&q=80',
-    link: '/shop',
-    btnText: 'Shop Collection',
-    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
-    textColor: 'text-white'
-  },
-  {
-    id: 2,
-    title: 'Vanta Chrono Elegance',
-    subtitle: 'HAUTE HORLOGERIE DUBAI',
-    description: 'Precision engineered timepiece with surgical-grade stainless steel, sapphire crystal glass, and timeless aesthetics.',
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80',
-    link: '/shop',
-    btnText: 'Shop Collection',
-    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
-    textColor: 'text-white'
-  },
-  {
-    id: 3,
-    title: 'Royal Oud & Amber Noir',
-    subtitle: 'SIGNATURE ARABIAN ESSENCE',
-    description: 'Handcrafted in Dubai from rare aged Cambodian oud, Moroccan damask rose, and warm golden amber.',
-    image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=800&auto=format&fit=crop&q=80',
-    link: '/shop',
-    btnText: 'Shop Collection',
-    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
-    textColor: 'text-white'
-  }
-];
+// Task D10: the default hero shows three real products (see src/data/heroSlides.js)
+export const defaultHeroSlides = productHeroSlides;
 
 export const defaultSocialLinks = [
   { id: 'facebook', platform: 'facebook', label: 'Facebook', altText: 'Follow us on Facebook', href: 'https://facebook.com', enabled: true },
@@ -701,10 +669,8 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     if (!seoSettings) return;
 
-    // 1. Page Title
-    if (seoSettings.metaTitle) {
-      document.title = seoSettings.metaTitle;
-    }
+    // 1. Page title, description, OG title/description/image and twitter text are set per page
+    //    (MainLayout, ProductDetails). Setting them here overwrote every page with the homepage values.
 
     // Helper to create or update meta tag
     const setMetaTag = (attrName, attrVal, contentVal) => {
@@ -719,28 +685,20 @@ export const AppProvider = ({ children }) => {
     };
 
     // 2. Standard Search Meta Tags
-    setMetaTag('name', 'description', seoSettings.metaDescription);
     setMetaTag('name', 'keywords', seoSettings.metaKeywords);
     setMetaTag('name', 'robots', seoSettings.robotsDirective || 'index, follow');
 
     // 3. OpenGraph Social Sharing Tags
     const effectiveSiteUrl = getSiteOrigin(seoSettings);
     const effectiveOgTitle = seoSettings.ogTitle || seoSettings.metaTitle;
-    const effectiveOgDesc = seoSettings.ogDescription || seoSettings.metaDescription;
     const effectiveOgImg = seoSettings.ogImageUrl || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80';
 
     setMetaTag('property', 'og:type', 'website');
     setMetaTag('property', 'og:site_name', seoSettings.schemaOrgName || storeName || 'Vanta Dubai');
-    setMetaTag('property', 'og:title', effectiveOgTitle);
-    setMetaTag('property', 'og:description', effectiveOgDesc);
-    setMetaTag('property', 'og:image', effectiveOgImg);
     setMetaTag('property', 'og:image:alt', seoSettings.ogImageAlt || effectiveOgTitle);
 
     // 4. Twitter Card Tags
     setMetaTag('name', 'twitter:card', seoSettings.twitterCard || 'summary_large_image');
-    setMetaTag('name', 'twitter:title', effectiveOgTitle);
-    setMetaTag('name', 'twitter:description', effectiveOgDesc);
-    setMetaTag('name', 'twitter:image', effectiveOgImg);
 
     // 5. Canonical link: set per page in MainLayout (and ProductDetails), not here
 
@@ -908,6 +866,9 @@ export const AppProvider = ({ children }) => {
           }
           if (Array.isArray(data.settings.coupons)) {
             setStoreCoupons(data.settings.coupons);
+          }
+          if (typeof data.settings.showRatings === 'boolean') {
+            setShowRatings(data.settings.showRatings);
           }
           if (data.settings.pageContent && typeof data.settings.pageContent === 'object') {
             setPageContent(mergePageContent(data.settings.pageContent));
@@ -1196,6 +1157,26 @@ export const AppProvider = ({ children }) => {
   // Coupons: managed in Admin > Coupons and stored in settings ("coupons").
   // Until the admin saves a list, the built-in starter coupons apply.
   const [storeCoupons, setStoreCoupons] = useState(coupons);
+
+  // Task D12: star ratings/reviews can be hidden site-wide until the owner confirms they are real
+  const [showRatings, setShowRatings] = useState(true);
+
+  const saveShowRatings = async (value) => {
+    const previous = showRatings;
+    setShowRatings(value);
+    try {
+      const res = await authFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ showRatings: value })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      triggerToast(value ? 'Star ratings are now shown on the site.' : 'Star ratings are now hidden on the site.', 'success');
+    } catch (err) {
+      setShowRatings(previous);
+      triggerToast(`Setting not saved: ${err.message}`, 'error');
+    }
+  };
 
   const saveCoupons = async (list) => {
     const previous = storeCoupons;
@@ -2321,6 +2302,8 @@ export const AppProvider = ({ children }) => {
         deleteOrder,
         storeCoupons,
         saveCoupons,
+        showRatings,
+        saveShowRatings,
         addProduct,
         updateProduct,
         deleteProduct,

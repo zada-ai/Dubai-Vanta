@@ -38,10 +38,10 @@ const companyLinks = [
 ];
 
 const categoryLinks = [
-  { label: 'Electronics', to: '/shop?category=electronics' },
-  { label: 'Fashion', to: '/shop?category=fashion' },
-  { label: 'Home & Living', to: '/shop?category=home-decor' },
-  { label: 'Wellness', to: '/shop?category=wellness' }
+  { label: 'Electronics', to: '/category/electronics' },
+  { label: 'Fashion', to: '/category/fashion' },
+  { label: 'Home & Living', to: '/category/home-decor' },
+  { label: 'Wellness', to: '/category/wellness' }
 ];
 
 // Columns reveal one after another when the footer scrolls into view
@@ -107,7 +107,7 @@ const Footer = () => {
   const allCategoryLinks = categories && categories.length > 0
     ? categories.map((cat) => ({
         label: cat.name,
-        to: `/shop?category=${encodeURIComponent(cat.id || cat.name.toLowerCase().replace(/\s+/g, '-'))}`
+        to: `/category/${encodeURIComponent(cat.id || cat.name.toLowerCase().replace(/\s+/g, '-'))}`
       }))
     : categoryLinks;
 
@@ -329,9 +329,13 @@ const Footer = () => {
               </p>
             </div>
             <div className="flex items-center gap-4 text-xs font-semibold text-slate-400 dark:text-slate-500">
-              <Link to="/faq" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Privacy Policy</Link>
+              <Link to="/privacy" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Privacy Policy</Link>
               <span>•</span>
-              <Link to="/faq" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Terms of Service</Link>
+              <Link to="/terms" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Terms of Service</Link>
+              <span>•</span>
+              <Link to="/shipping" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Shipping</Link>
+              <span>•</span>
+              <Link to="/returns" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">Returns</Link>
               <motion.button
                 type="button"
                 onClick={scrollToTop}

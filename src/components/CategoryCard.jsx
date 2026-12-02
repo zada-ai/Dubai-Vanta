@@ -34,7 +34,7 @@ const CategoryCard = ({ category, count, index = 0 }) => {
     ? (rawImage.startsWith('/uploads/') ? rawImage.replace('/uploads/', '/storage/') : rawImage)
     : null;
 
-  const to = `/shop?category=${encodeURIComponent(category.id)}`;
+  const to = `/category/${encodeURIComponent(category.id)}`;
   const IconComponent = getCategoryIcon(category.id, category.name);
 
   return (

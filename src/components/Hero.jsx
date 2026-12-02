@@ -4,42 +4,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { RiArrowRightLine } from 'react-icons/ri';
 import { useApp } from '../context/AppContext';
 import { brandGradient } from '../utils/brandGradient';
+import { productHeroSlides } from '../data/heroSlides';
 
-const FALLBACK_SLIDES = [
-  {
-    id: 1,
-    title: 'AeroSound Max Pro',
-    subtitle: 'THE FUTURE OF ACOUSTICS',
-    description: 'Experience pure acoustic bliss with active noise cancellation and bespoke Champagne Gold detailing. Up to 40 hours of battery life.',
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&auto=format&fit=crop&q=80',
-    link: '/shop',
-    btnText: 'Shop Collection',
-    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
-    textColor: 'text-white'
-  },
-  {
-    id: 2,
-    title: 'Vanta Chrono Elegance',
-    subtitle: 'HAUTE HORLOGERIE DUBAI',
-    description: 'Precision engineered timepiece with surgical-grade stainless steel, sapphire crystal glass, and timeless aesthetics.',
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80',
-    link: '/shop',
-    btnText: 'Shop Collection',
-    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
-    textColor: 'text-white'
-  },
-  {
-    id: 3,
-    title: 'Royal Oud & Amber Noir',
-    subtitle: 'SIGNATURE ARABIAN ESSENCE',
-    description: 'Handcrafted in Dubai from rare aged Cambodian oud, Moroccan damask rose, and warm golden amber.',
-    image: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?w=800&auto=format&fit=crop&q=80',
-    link: '/shop',
-    btnText: 'Shop Collection',
-    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
-    textColor: 'text-white'
-  }
-];
+// Shown until the admin saves slides (task D10: real products)
+const FALLBACK_SLIDES = productHeroSlides;
 
 const AUTOPLAY_MS = 4500;
 

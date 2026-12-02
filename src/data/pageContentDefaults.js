@@ -105,8 +105,22 @@ export const defaultPageContent = {
     bannerImage: 'https://images.unsplash.com/photo-1423662055902-3f9e02d26c40?w=1200&auto=format&fit=crop&q=80',
     // Place name or address shown on the map; empty = use the office address
     mapLocation: ''
-  }
+  },
+  // Policy pages (task D7). The SEO team writes the text from verified facts only,
+  // in Admin > Pages. Until then the page says it is being prepared; nothing is invented.
+  privacy: { bannerTitle: 'Privacy Policy', bannerSubtitle: 'How Vanta Dubai collects, uses and protects your information.', bannerImage: '', body: '' },
+  terms: { bannerTitle: 'Terms of Service', bannerSubtitle: 'The terms that apply when you shop at Vanta Dubai.', bannerImage: '', body: '' },
+  shipping: { bannerTitle: 'Shipping Policy', bannerSubtitle: 'Delivery areas, charges and times across the UAE.', bannerImage: '', body: '' },
+  returns: { bannerTitle: 'Returns & Refunds', bannerSubtitle: 'How to return an item and how refunds work.', bannerImage: '', body: '' }
 };
+
+// The four policy pages: id = settings key = URL path
+export const POLICY_PAGES = [
+  { id: 'privacy', label: 'Privacy', path: '/privacy' },
+  { id: 'terms', label: 'Terms', path: '/terms' },
+  { id: 'shipping', label: 'Shipping', path: '/shipping' },
+  { id: 'returns', label: 'Returns', path: '/returns' }
+];
 
 // Saved content over defaults, one level deep per page (arrays replace wholesale).
 export const mergePageContent = (saved) => {

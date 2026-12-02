@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { productPath } from '../utils/productUrl';
 import FeatureIcon, { PRESET_ICONS } from '../components/FeatureIcon';
 import AdminSidebar, { ADMIN_TAB_TITLES } from '../components/AdminSidebar';
 import AdminCoupons from '../components/AdminCoupons';
@@ -79,6 +80,9 @@ export const PRESET_PRODUCT_COLORS = [
   { name: 'Rose', hex: '#E11D48' }
 ];
 
+// Product titles: at most 75 characters (owner rule, Dec 2026)
+const PRODUCT_TITLE_MAX = 75;
+
 const Admin = () => {
   const location = useLocation();
   const { 
@@ -145,7 +149,9 @@ const Admin = () => {
     logout,
     storeName,
     storeCoupons = [],
-    saveCoupons
+    saveCoupons,
+    showRatings,
+    saveShowRatings
   } = useApp();
 
   // Mobile sidebar drawer
@@ -1103,6 +1109,10 @@ const Admin = () => {
   const handleSaveEditProduct = (e) => {
     e.preventDefault();
     if (!editingProduct) return;
+    if ((editingProduct.name || '').trim().length > PRODUCT_TITLE_MAX) {
+      triggerToast(`Product title must be ${PRODUCT_TITLE_MAX} characters or less (now ${editingProduct.name.trim().length}).`, 'warning');
+      return;
+    }
     const priceNum = parseFloat(editingProduct.price);
     const discountNum = editingProduct.discountPrice ? parseFloat(editingProduct.discountPrice) : priceNum;
     const rawColorImages = linkColorsEdit && editingProduct.colorImages ? editingProduct.colorImages : {};
@@ -1216,6 +1226,7 @@ const Admin = () => {
   const featuredCount = (productsList || []).filter((p) => p.isFeatured).length;
   const noDeliveryCount = (productsList || []).filter((p) => p.chargeDelivery === false).length;
   const noTaxCount = (productsList || []).filter((p) => p.chargeTax !== true).length;
+  const longTitleCount = (productsList || []).filter((p) => (p.name || '').length > PRODUCT_TITLE_MAX).length;
 
   const handleBulkCharge = (field, value) => {
     const label = field === 'chargeDelivery' ? 'delivery charge (AED 15 per item)' : 'tax (8%)';
@@ -1241,6 +1252,7 @@ const Admin = () => {
     if (productBadgeFilter === 'newarrivals') return !!p.isNewArrival;
     if (productBadgeFilter === 'nodelivery') return p.chargeDelivery === false;
     if (productBadgeFilter === 'notax') return p.chargeTax !== true;
+    if (productBadgeFilter === 'longtitle') return (p.name || '').length > PRODUCT_TITLE_MAX;
     return true;
   });
 
@@ -1261,6 +1273,10 @@ const Admin = () => {
     e.preventDefault();
     if (!newProd.name || !newProd.price) {
       triggerToast('Please provide at least product name and price.', 'warning');
+      return;
+    }
+    if (newProd.name.trim().length > PRODUCT_TITLE_MAX) {
+      triggerToast(`Product title must be ${PRODUCT_TITLE_MAX} characters or less.`, 'warning');
       return;
     }
 
@@ -3880,6 +3896,18 @@ const Admin = () => {
                 <RiPercentLine className="w-3.5 h-3.5" />
                 No Tax ({noTaxCount})
               </button>
+
+              <button
+                onClick={() => setProductBadgeFilter('longtitle')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  productBadgeFilter === 'longtitle'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border border-rose-500/20 hover:bg-rose-100'
+                }`}
+                title={`Product titles longer than ${PRODUCT_TITLE_MAX} characters`}
+              >
+                Title over {PRODUCT_TITLE_MAX} ({longTitleCount})
+              </button>
             </div>
 
             {/* Checkout charges: apply to every product at once */}
@@ -4134,7 +4162,7 @@ const Admin = () => {
                             </button>
 
                             <Link
-                              to={`/product/${p.id}`}
+                              to={productPath(p)}
                               target="_blank"
                               className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
                               title="View on Store"
@@ -5044,6 +5072,8 @@ const Admin = () => {
             loading={reviewsLoading}
             onDelete={deleteAdminReview}
             onRefresh={fetchAdminReviews}
+            showRatings={showRatings}
+            onToggleRatings={saveShowRatings}
           />
         )}
         </main>
@@ -5403,10 +5433,14 @@ const Admin = () => {
                     type="text"
                     required
                     value={newProd.name}
+                    maxLength={PRODUCT_TITLE_MAX}
                     onChange={(e) => setNewProd({ ...newProd, name: e.target.value })}
-                    placeholder="e.g. AeroSound Elite Wireless Headphones"
+                    placeholder="e.g. Wireless Noise Cancelling Headphones"
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500 font-semibold"
                   />
+                  <p className={`mt-1 text-[11px] font-semibold text-right ${(newProd.name || '').length > PRODUCT_TITLE_MAX ? 'text-rose-600' : 'text-slate-400'}`}>
+                    {(newProd.name || '').length}/{PRODUCT_TITLE_MAX}{(newProd.name || '').length > PRODUCT_TITLE_MAX ? ' - too long, please shorten' : ''}
+                  </p>
                 </div>
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
@@ -5950,9 +5984,12 @@ const Admin = () => {
                     required
                     value={editingProduct.name || ''}
                     onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
-                    placeholder="e.g. AeroSound Max"
+                    placeholder="e.g. Wireless Noise Cancelling Headphones"
                     className="w-full px-3.5 py-2.5 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
                   />
+                  <p className={`mt-1 text-[11px] font-semibold text-right ${(editingProduct.name || '').length > PRODUCT_TITLE_MAX ? 'text-rose-600' : 'text-slate-400'}`}>
+                    {(editingProduct.name || '').length}/{PRODUCT_TITLE_MAX}{(editingProduct.name || '').length > PRODUCT_TITLE_MAX ? ' - too long, please shorten' : ''}
+                  </p>
                 </div>
                 <div>
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { canonicalFor } from '../utils/siteUrl';
 import { products as initialProducts } from '../data/mockData';
 import RatingComponent from '../components/RatingComponent';
 import Breadcrumb from '../components/Breadcrumb';
@@ -29,8 +30,16 @@ const ProductDetails = () => {
   const { productsList } = useApp();
   const products = productsList || initialProducts;
 
-  // Find current product (supports UUID or SKU)
-  const product = products.find((p) => String(p.id) === String(id) || (p.sku && p.sku.toLowerCase() === String(id).toLowerCase()));
+  // Find current product: readable slug (task D5), UUID or SKU
+  const key = decodeURIComponent(String(id || '')).toLowerCase();
+  const product = products.find(
+    (p) => (p.slug && p.slug.toLowerCase() === key) || String(p.id).toLowerCase() === key || (p.sku && p.sku.toLowerCase() === key)
+  );
+
+  // Reached by ID or SKU but the product has a slug: show the slug URL (the server also 301s old ID links)
+  if (product && product.slug && product.slug.toLowerCase() !== key) {
+    return <Navigate to={`/product/${encodeURIComponent(product.slug)}`} replace />;
+  }
 
   if (!product) {
     return (
@@ -48,7 +57,7 @@ const ProductDetails = () => {
 
 const ProductView = ({ id, product, products }) => {
   const navigate = useNavigate();
-  const { addToCart, wishlist, toggleWishlist, triggerToast, openCodModal } = useApp();
+  const { addToCart, wishlist, toggleWishlist, triggerToast, openCodModal, seoSettings, categories, showRatings } = useApp();
 
   const availableColors = useMemo(() => {
     if (Array.isArray(product.colors) && product.colors.length > 0) return product.colors;
@@ -252,60 +261,69 @@ const ProductView = ({ id, product, products }) => {
     }
     descTag.setAttribute('content', product.description ? product.description.slice(0, 160) : `${product.name} available at Vanta Dubai.`);
 
-    // Calculate dynamic rating and count for SEO structured data
-    const reviewsArr = Array.isArray(customReviews) ? customReviews : [];
-    const avgRatingVal = reviewsArr.length > 0 
-      ? (reviewsArr.reduce((acc, r) => acc + Number(r.rating || 5), 0) / reviewsArr.length).toFixed(1)
-      : (product.rating || 4.9);
-    const totalReviewsCount = reviewsArr.length || product.reviewsCount || 11;
+    // Canonical + OG for this product (self-referencing, non-www)
+    const productUrl = canonicalFor(seoSettings, `/product/${product.slug || product.id}`);
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', productUrl);
+    const setProp = (prop, val) => {
+      let el = document.querySelector(`meta[property="${prop}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute('property', prop);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', val);
+    };
+    setProp('og:url', productUrl);
+    setProp('og:title', `${product.name} | Vanta Dubai`);
+    setProp('og:type', 'product');
 
-    // Set Product Schema JSON-LD for Google Rich Results (SEO Friendly)
+    const origin = canonicalFor(seoSettings, '/').replace(/\/$/, '');
+    const absolute = (u) => (!u ? u : /^https?:\/\//i.test(u) ? u : origin + (u.startsWith('/') ? u : '/' + u));
+    const mainImage = absolute(product.image || (product.images && product.images[0]));
+    if (mainImage) setProp('og:image', mainImage);
+    const category = (categories || []).find((c) => String(c.id) === String(product.category));
+
+    // Product + BreadcrumbList (task D8). No AggregateRating or Review markup until the
+    // owner confirms the ratings are real (task D12).
     const productSchema = {
-      "@context": "https://schema.org",
-      "@type": "Product",
-      "name": product.name,
-      "image": product.images && product.images.length > 0 ? product.images : [product.image],
-      "description": product.description ? product.description.slice(0, 300) : `${product.name} available at Vanta Dubai.`,
-      "sku": product.sku || `VNT-${product.id}`,
-      "mpn": product.sku || `VNT-PROD-${product.id}`,
-      "brand": {
-        "@type": "Brand",
-        "name": product.brand || "Vanta Dubai"
-      },
-      "offers": {
-        "@type": "Offer",
-        "url": window.location.href,
-        "priceCurrency": "AED",
-        "price": activePrice,
-        "priceValidUntil": "2027-12-31",
-        "itemCondition": "https://schema.org/NewCondition",
-        "availability": product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-        "seller": {
-          "@type": "Organization",
-          "name": "Vanta Dubai"
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Product',
+          '@id': `${productUrl}#product`,
+          name: product.name,
+          url: productUrl,
+          image: (product.images && product.images.length > 0 ? product.images : [product.image]).filter(Boolean).map(absolute),
+          description: product.description ? product.description.slice(0, 500) : `${product.name} available at Vanta Dubai.`,
+          sku: product.sku || String(product.id),
+          brand: { '@type': 'Brand', name: product.brand || 'Vanta Dubai' },
+          offers: {
+            '@type': 'Offer',
+            url: productUrl,
+            priceCurrency: 'AED',
+            price: Number(activePrice).toFixed(2),
+            itemCondition: 'https://schema.org/NewCondition',
+            availability: product.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+            seller: { '@type': 'Organization', name: 'Vanta Dubai' }
+          }
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: canonicalFor(seoSettings, '/') },
+            category
+              ? { '@type': 'ListItem', position: 2, name: category.name, item: canonicalFor(seoSettings, `/category/${category.id}`) }
+              : { '@type': 'ListItem', position: 2, name: 'Shop', item: canonicalFor(seoSettings, '/shop') },
+            { '@type': 'ListItem', position: 3, name: product.name, item: productUrl }
+          ]
         }
-      },
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": String(avgRatingVal),
-        "reviewCount": String(totalReviewsCount),
-        "bestRating": "5",
-        "worstRating": "1"
-      },
-      "review": reviewsArr.slice(0, 10).map((rev) => ({
-        "@type": "Review",
-        "reviewRating": {
-          "@type": "Rating",
-          "ratingValue": String(rev.rating || 5),
-          "bestRating": "5"
-        },
-        "author": {
-          "@type": "Person",
-          "name": rev.name || "Verified Customer"
-        },
-        "datePublished": rev.date || new Date().toISOString().split('T')[0],
-        "reviewBody": rev.comment || ''
-      }))
+      ]
     };
 
     let schemaTag = document.getElementById('product-schema-jsonld');
@@ -323,7 +341,7 @@ const ProductView = ({ id, product, products }) => {
       const tag = document.getElementById('product-schema-jsonld');
       if (tag) tag.remove();
     };
-  }, [product, activePrice, customReviews]);
+  }, [product, activePrice, seoSettings, categories]);
 
   // Quantity controls
   const handleQuantityIncrease = () => {
@@ -547,13 +565,15 @@ const ProductView = ({ id, product, products }) => {
               )}
             </div>
 
-            {/* Rating Component */}
+            {/* Rating Component (hidden when the owner switches ratings off) */}
+            {showRatings && (
             <div className="flex items-center gap-2 pt-1">
               <RatingComponent rating={product.rating || 4.8} size={15} />
               <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
                 ({customReviews.length} reviews)
               </span>
             </div>
+            )}
 
             <hr className="border-slate-200 dark:border-slate-800" />
 
@@ -747,7 +767,7 @@ const ProductView = ({ id, product, products }) => {
       <div className="flex flex-col gap-6 border-t border-slate-200/50 dark:border-slate-800/80 pt-10 mt-6">
         {/* Tab Headers */}
         <div className="flex border-b border-slate-200 dark:border-slate-800 gap-6">
-          {['description', 'specifications', 'reviews'].map((tab) => (
+          {(showRatings ? ['description', 'specifications', 'reviews'] : ['description', 'specifications']).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -895,7 +915,7 @@ const ProductView = ({ id, product, products }) => {
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 sm:mt-1">Recommended items from the same category</p>
             </div>
             <Link 
-              to={`/shop?category=${product.category}`} 
+              to={`/category/${encodeURIComponent(product.category)}`} 
               className="text-xs sm:text-sm font-bold text-primary-600 dark:text-primary-400 flex items-center gap-1 hover:underline"
             >
               View Category <RiArrowRightLine />

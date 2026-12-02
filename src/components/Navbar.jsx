@@ -671,7 +671,7 @@ const Navbar = () => {
                     {categories.map((cat) => (
                       <Link
                         key={cat.id}
-                        to={`/shop?category=${encodeURIComponent(cat.id)}`}
+                        to={`/category/${encodeURIComponent(cat.id)}`}
                         onClick={() => setMobileMenuOpen(false)}
                         className="py-2 px-2 rounded-lg text-xs text-slate-600 dark:text-slate-400 hover:text-[#35152F] dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-900 flex items-center justify-between"
                       >

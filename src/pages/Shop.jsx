@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import SelectField from '../components/SelectField';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useParams, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { products as initialProducts, categories as initialCategories } from '../data/mockData';
 import ProductCard from '../components/ProductCard';
@@ -19,8 +19,13 @@ const Shop = () => {
     return rawCategories.filter(c => c && !['groceries', 'sneakers', 'gaming-vr'].includes(c.id) && (c.count === undefined || Number(c.count) > 0));
   }, [rawCategories]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const categoryParam = searchParams.get('category') || 'all';
+  const navigate = useNavigate();
+  // Category comes from the real URL /category/:categoryId (task D6); ?category= still works
+  const { categoryId } = useParams();
+  const categoryParam = categoryId || searchParams.get('category') || 'all';
   const searchParam = searchParams.get('search') || '';
+  const pageParam = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+  const basePath = categoryId ? `/category/${encodeURIComponent(categoryId)}` : '/shop';
 
   // Filter state
   const [filters, setFilters] = useState({
@@ -29,7 +34,7 @@ const Shop = () => {
     priceRange: { min: 0, max: '' },
     rating: 0,
     sortBy: 'latest',
-    page: 1
+    page: pageParam
   });
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -40,9 +45,9 @@ const Shop = () => {
       ...prev,
       category: categoryParam,
       search: searchParam,
-      page: 1
+      page: pageParam
     }));
-  }, [categoryParam, searchParam]);
+  }, [categoryParam, searchParam, pageParam]);
 
   // Real number of products in each category
   const categoryCounts = useMemo(() => {
@@ -58,13 +63,10 @@ const Shop = () => {
   // Switch category from the mobile chips / category sheet (keeps the URL shareable)
   const handleCategorySelect = (catId) => {
     setFilters((prev) => ({ ...prev, category: catId, page: 1 }));
-    const newParams = new URLSearchParams(searchParams);
-    if (catId === 'all') {
-      newParams.delete('category');
-    } else {
-      newParams.set('category', catId);
-    }
-    setSearchParams(newParams);
+    // Each category has its own URL (task D6)
+    const search = searchParams.get('search');
+    const query = search ? `?search=${encodeURIComponent(search)}` : '';
+    navigate(catId === 'all' ? `/shop${query}` : `/category/${encodeURIComponent(catId)}${query}`);
   };
 
   const handleSearchChange = (e) => {
@@ -138,10 +140,26 @@ const Shop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Crawlable page links: /shop?page=2, /category/electronics?page=3 (page 1 has no parameter)
+  const pageHref = (page) => {
+    const params = new URLSearchParams();
+    const search = searchParams.get('search');
+    if (search) params.set('search', search);
+    if (page > 1) params.set('page', String(page));
+    const q = params.toString();
+    return q ? `${basePath}?${q}` : basePath;
+  };
+
   return (
     <div className="flex flex-col gap-4 py-2">
       {/* Page Breadcrumb */}
-      <Breadcrumb items={[{ name: 'Shop', path: '/shop' }]} />
+      <Breadcrumb
+        items={
+          activeCategory
+            ? [{ name: 'Shop', path: '/shop' }, { name: activeCategory.name, path: basePath }]
+            : [{ name: 'Shop', path: '/shop' }]
+        }
+      />
 
       {/* Premium Shop Header Banner */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl h-24 sm:h-36 md:h-52 flex items-center bg-slate-900 text-white sm:mb-4">
@@ -214,6 +232,7 @@ const Shop = () => {
                 currentPage={filters.page}
                 totalPages={totalPages}
                 onPageChange={handlePageChange}
+                getHref={pageHref}
               />
             </>
           ) : (

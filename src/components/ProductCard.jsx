@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { productPath } from '../utils/productUrl';
 import RatingComponent from './RatingComponent';
 import { RiShoppingBagLine, RiHandCoinLine } from 'react-icons/ri';
 
 const ProductCard = ({ product }) => {
   const navigate = useNavigate();
-  const { addToCart } = useApp();
+  const { addToCart, showRatings } = useApp();
 
   const [activeImgIndex, setActiveImgIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -89,7 +90,7 @@ const ProductCard = ({ product }) => {
           didSwipe.current = false;
           return;
         }
-        navigate(`/product/${product.id}`);
+        navigate(productPath(product));
       }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -173,16 +174,18 @@ const ProductCard = ({ product }) => {
 
         {/* Product Title */}
         <h3 className="text-[11px] sm:text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors duration-200 mb-1 sm:mb-1.5 line-clamp-2 min-h-[28px] sm:min-h-[38px] leading-tight">
-          {product.name}
+          <Link to={productPath(product)} onClick={(e) => e.stopPropagation()} className="hover:underline">{product.name}</Link>
         </h3>
 
-        {/* Rating */}
+        {/* Rating (hidden when the owner switches ratings off) */}
+        {showRatings && (
         <div className="flex items-center gap-1 mb-1.5 sm:mb-2.5">
           <RatingComponent rating={product.rating || 4.9} size={10} />
           <span className="text-[9px] sm:text-xs text-slate-400 dark:text-slate-500">
             ({product.reviewsCount || (product.reviews ? product.reviews.length : 11)})
           </span>
         </div>
+        )}
 
         {/* Footer info: Price & COD Badge */}
         <div className="flex items-center justify-between mt-auto pt-1.5 sm:pt-2.5 border-t border-slate-100 dark:border-slate-800/80 gap-1">

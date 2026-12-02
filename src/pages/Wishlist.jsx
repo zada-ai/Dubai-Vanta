@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { productPath } from '../utils/productUrl';
 import EmptyState from '../components/EmptyState';
 import Breadcrumb from '../components/Breadcrumb';
 import { RiDeleteBin6Line, RiShoppingBag3Line } from 'react-icons/ri';
@@ -45,7 +46,7 @@ const Wishlist = () => {
             >
               {/* Image Section */}
               <div className="relative aspect-square w-full overflow-hidden bg-slate-105 dark:bg-slate-950">
-                <Link to={`/product/${product.id}`} className="block w-full h-full">
+                <Link to={productPath(product)} className="block w-full h-full">
                   <img
                     src={product.image}
                     alt={product.name}
@@ -71,7 +72,7 @@ const Wishlist = () => {
                 </span>
 
                 <h4 className="text-sm font-bold text-slate-850 dark:text-slate-100 group-hover:text-primary-600 transition-colors duration-200 mb-2 line-clamp-2 min-h-[40px]">
-                  <Link to={`/product/${product.id}`}>{product.name}</Link>
+                  <Link to={productPath(product)}>{product.name}</Link>
                 </h4>
 
                 <div className="flex items-baseline gap-2 mb-4">

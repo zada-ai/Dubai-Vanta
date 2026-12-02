@@ -20,7 +20,7 @@ const setMetaTag = (attr, key, val) => {
 
 const MainLayout = () => {
   const location = useLocation();
-  const { seoSettings, storeName } = useApp();
+  const { seoSettings, storeName, pageContent, categories } = useApp();
 
   // Dynamic route-specific SEO synchronization
   useEffect(() => {
@@ -39,8 +39,17 @@ const MainLayout = () => {
 
     const pageSeo = (pageKey && seoSettings?.pages?.[pageKey]) || null;
 
+    // Category pages /category/:id (task D6): their own title and description
+    const categoryMatch = path.match(/^\/category\/([^/]+)/);
+    const category = categoryMatch
+      ? (categories || []).find((c) => String(c.id) === decodeURIComponent(categoryMatch[1]))
+      : null;
+    const pageNumber = Math.max(1, parseInt(new URLSearchParams(location.search).get('page') || '1', 10) || 1);
+
     // 1. Meta Title
-    const activeTitle = pageSeo?.metaTitle || (
+    const activeTitle = category
+      ? `${category.name}${pageNumber > 1 ? ` - Page ${pageNumber}` : ''} | Shop Online in the UAE | Vanta Dubai`
+      : pageSeo?.metaTitle || (
       pageKey === 'home'
         ? seoSettings?.metaTitle || 'Vanta Dubai - Handcrafted Luxury & Modern Essentials | Dubai'
         : path === '/cart'
@@ -51,12 +60,19 @@ const MainLayout = () => {
         ? `My Orders | ${storeName || 'Vanta Dubai'}`
         : path.startsWith('/admin')
         ? `Admin Dashboard | ${storeName || 'Vanta Dubai'}`
+        : ['/privacy', '/terms', '/shipping', '/returns'].includes(path)
+        ? `${pageContent?.[path.slice(1)]?.bannerTitle || 'Policy'} | Vanta Dubai`
         : `${storeName || 'Vanta Dubai'} | Handcrafted Luxury`
     );
     document.title = activeTitle;
 
     // 2. Meta Description
-    const activeDesc = pageSeo?.metaDescription || seoSettings?.metaDescription || 'Discover handcrafted luxury and modern essentials at Vanta Dubai.';
+    const policyPage = ['/privacy', '/terms', '/shipping', '/returns'].includes(path) ? pageContent?.[path.slice(1)] : null;
+    const activeDesc = category
+      ? category.description || `Shop ${category.name} at Vanta Dubai with delivery across the UAE and Cash on Delivery.`
+      : policyPage?.bannerSubtitle
+      ? policyPage.bannerSubtitle
+      : pageSeo?.metaDescription || seoSettings?.metaDescription || 'Discover handcrafted luxury and modern essentials at Vanta Dubai.';
     setMetaTag('name', 'description', activeDesc);
 
     // 3. Meta Keywords
@@ -65,7 +81,9 @@ const MainLayout = () => {
 
     // 4. Canonical URL
     // Self-referencing, non-www canonical for every page (stored template canonicals pointed at aerostore.com)
-    const activeCanonical = canonicalFor(seoSettings, path);
+    // Page 2+ of a listing keeps its own canonical (?page=N); everything else drops the query string
+    const listing = path === '/shop' || Boolean(categoryMatch);
+    const activeCanonical = canonicalFor(seoSettings, path) + (listing && pageNumber > 1 ? `?page=${pageNumber}` : '');
     let canonicalTag = document.querySelector('link[rel="canonical"]');
     if (!canonicalTag) {
       canonicalTag = document.createElement('link');
@@ -88,7 +106,7 @@ const MainLayout = () => {
     setMetaTag('name', 'twitter:title', activeOgTitle);
     setMetaTag('name', 'twitter:description', activeOgDesc);
     setMetaTag('name', 'twitter:image', activeOgImage);
-  }, [location.pathname, seoSettings, storeName]);
+  }, [location.pathname, location.search, seoSettings, storeName, pageContent, categories]);
 
   const loadingFallback = (
     <div className="flex flex-col items-center justify-center min-h-[300px] gap-3">

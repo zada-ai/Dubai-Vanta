@@ -808,7 +808,14 @@ app.post('/api/products/:id/reviews', async (req, res) => {
   }
 });
 
+// Product titles: at most 75 characters
+const PRODUCT_TITLE_MAX = 75;
+const titleTooLong = (name) => typeof name === 'string' && name.trim().length > PRODUCT_TITLE_MAX;
+
 app.post('/api/products', requireAdmin, async (req, res) => {
+  if (titleTooLong(req.body?.name)) {
+    return res.status(400).json({ success: false, message: `Product title must be ${PRODUCT_TITLE_MAX} characters or less.` });
+  }
   try {
     const newProd = await createProduct(req.body);
     cache.del('products');
@@ -842,6 +849,9 @@ app.post('/api/products/charges', requireAdmin, async (req, res) => {
 });
 
 app.put('/api/products/:id', requireAdmin, async (req, res) => {
+  if (titleTooLong(req.body?.name)) {
+    return res.status(400).json({ success: false, message: `Product title must be ${PRODUCT_TITLE_MAX} characters or less.` });
+  }
   try {
     const updated = await updateProductInDb(req.params.id, req.body);
     cache.del('products');

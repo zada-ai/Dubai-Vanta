@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { 
   RiArrowLeftSLine, 
   RiArrowRightSLine, 
@@ -6,7 +7,30 @@ import {
   RiArrowRightDoubleLine 
 } from 'react-icons/ri';
 
-const Pagination = ({ currentPage, totalPages, onPageChange }) => {
+// A page control: a crawlable link when getHref is given (task D6), otherwise a button.
+const PageControl = ({ page, getHref, onPageChange, disabled, className, children, ...rest }) => {
+  if (disabled) {
+    return (
+      <span className={`${className} opacity-40 cursor-not-allowed pointer-events-none`} aria-disabled="true" {...rest}>
+        {children}
+      </span>
+    );
+  }
+  if (getHref) {
+    return (
+      <Link to={getHref(page)} onClick={() => onPageChange(page)} className={className} {...rest}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" onClick={() => onPageChange(page)} className={className} {...rest}>
+      {children}
+    </button>
+  );
+};
+
+const Pagination = ({ currentPage, totalPages, onPageChange, getHref }) => {
   // Compute smart windowed page numbers with ellipsis
   const pages = useMemo(() => {
     // If 7 or fewer pages, show all of them
@@ -34,28 +58,31 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
     <nav className="flex flex-col items-center gap-2.5 py-6 sm:py-8 select-none max-w-full" aria-label="Pagination">
       <div className="flex items-center justify-center gap-1 sm:gap-1.5 flex-wrap max-w-full">
         {/* First Page button */}
-        <button
-          type="button"
-          onClick={() => onPageChange(1)}
+        <PageControl
+          page={1}
+          getHref={getHref}
+          onPageChange={onPageChange}
           disabled={currentPage === 1}
           className="hidden sm:flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-2xs"
           title="First Page"
           aria-label="First page"
         >
           <RiArrowLeftDoubleLine className="w-4 h-4" />
-        </button>
+        </PageControl>
 
         {/* Previous button */}
-        <button
-          type="button"
-          onClick={() => onPageChange(currentPage - 1)}
+        <PageControl
+          page={currentPage - 1}
+          getHref={getHref}
+          onPageChange={onPageChange}
           disabled={currentPage === 1}
+          rel="prev"
           className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-2xs"
           aria-label="Previous page"
           title="Previous Page"
         >
           <RiArrowLeftSLine className="w-4 h-4 sm:w-5 sm:h-5" />
-        </button>
+        </PageControl>
 
         {/* Page buttons and ellipsis */}
         {pages.map((item, idx) => {
@@ -74,10 +101,11 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
           const isActive = pageNum === currentPage;
 
           return (
-            <button
-              type="button"
+            <PageControl
               key={`page-${pageNum}`}
-              onClick={() => onPageChange(pageNum)}
+              page={pageNum}
+              getHref={getHref}
+              onPageChange={onPageChange}
               className={`w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl border font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-2xs ${
                 isActive
                   ? 'bg-slate-900 border-slate-900 text-white dark:bg-white dark:border-white dark:text-slate-950 shadow-sm scale-105'
@@ -86,33 +114,36 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
               aria-current={isActive ? 'page' : undefined}
             >
               {pageNum}
-            </button>
+            </PageControl>
           );
         })}
 
         {/* Next button */}
-        <button
-          type="button"
-          onClick={() => onPageChange(currentPage + 1)}
+        <PageControl
+          page={currentPage + 1}
+          getHref={getHref}
+          onPageChange={onPageChange}
           disabled={currentPage === totalPages}
+          rel="next"
           className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-2xs"
           aria-label="Next page"
           title="Next Page"
         >
           <RiArrowRightSLine className="w-4 h-4 sm:w-5 sm:h-5" />
-        </button>
+        </PageControl>
 
         {/* Last Page button */}
-        <button
-          type="button"
-          onClick={() => onPageChange(totalPages)}
+        <PageControl
+          page={totalPages}
+          getHref={getHref}
+          onPageChange={onPageChange}
           disabled={currentPage === totalPages}
           className="hidden sm:flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-2xs"
           title="Last Page"
           aria-label="Last page"
         >
           <RiArrowRightDoubleLine className="w-4 h-4" />
-        </button>
+        </PageControl>
       </div>
 
       {/* Page indicator text */}

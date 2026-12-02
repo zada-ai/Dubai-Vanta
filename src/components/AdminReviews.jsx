@@ -4,7 +4,7 @@ const PAGE_SIZE = 50;
 import { RiDeleteBin6Line, RiSearchLine, RiStarFill, RiRefreshLine } from 'react-icons/ri';
 
 // Admin > Reviews: search all product reviews and delete unwanted ones.
-const AdminReviews = ({ reviews = [], loading = false, onDelete, onRefresh }) => {
+const AdminReviews = ({ reviews = [], loading = false, onDelete, onRefresh, showRatings = true, onToggleRatings }) => {
   const [search, setSearch] = useState('');
   const [ratingFilter, setRatingFilter] = useState('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -23,6 +23,29 @@ const AdminReviews = ({ reviews = [], loading = false, onDelete, onRefresh }) =>
 
   return (
     <div className="space-y-5">
+      {/* Task D12: hide ratings site-wide until the owner confirms they are real */}
+      {onToggleRatings && (
+        <div className="p-4 sm:p-5 rounded-3xl border border-amber-500/30 bg-amber-50 dark:bg-amber-950/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-black text-slate-900 dark:text-white">Show star ratings and reviews on the website</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+              Turn this off if these ratings are not from real customers. They are never added to Google structured data.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showRatings}
+            onClick={() => onToggleRatings(!showRatings)}
+            className={`shrink-0 px-4 py-2 rounded-xl text-sm font-black cursor-pointer transition ${
+              showRatings ? "bg-emerald-600 text-white hover:bg-emerald-700" : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+            }`}
+          >
+            {showRatings ? "ON: shown" : "OFF: hidden"}
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <div className="relative flex-1 sm:max-w-sm">
           <input

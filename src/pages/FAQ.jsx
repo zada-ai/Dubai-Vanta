@@ -1,18 +1,33 @@
-import React, { useState } from 'react';
+import React, { useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { FAQ_CATEGORIES } from '../data/pageContentDefaults';
 import Breadcrumb from '../components/Breadcrumb';
-import { RiArrowDownSLine, RiArrowUpSLine, RiQuestionLine } from 'react-icons/ri';
+import { RiQuestionLine } from 'react-icons/ri';
 
 const FAQ = () => {
   const { pageContent } = useApp();
   const c = pageContent.faq;
   const faqs = Array.isArray(c.items) ? c.items : [];
-  const [openFaqId, setOpenFaqId] = useState(null);
-
-  const toggleFaq = (id) => {
-    setOpenFaqId(openFaqId === id ? null : id);
-  };
+  // FAQPage structured data (task D9): every question with a visible answer
+  useEffect(() => {
+    const answered = faqs.filter((q) => q.question?.trim() && q.answer?.trim());
+    if (answered.length === 0) return undefined;
+    const tag = document.createElement('script');
+    tag.type = 'application/ld+json';
+    tag.id = 'faq-schema-jsonld';
+    tag.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: answered.map((q) => ({
+        '@type': 'Question',
+        name: q.question.trim(),
+        acceptedAnswer: { '@type': 'Answer', text: q.answer.trim() }
+      }))
+    });
+    document.getElementById('faq-schema-jsonld')?.remove();
+    document.head.appendChild(tag);
+    return () => tag.remove();
+  }, [faqs]);
 
   // Group FAQs by category
   const categories = FAQ_CATEGORIES;
@@ -75,34 +90,22 @@ const FAQ = () => {
                 </h3>
                 <div className="flex flex-col gap-3">
                   {catFaqs.map((faq) => {
-                    const isOpen = openFaqId === faq.id;
-
                     return (
                       <div
                         key={faq.id}
                         className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/80 rounded-2xl overflow-hidden shadow-xs"
                       >
-                        {/* Header Trigger */}
-                        <div
-                          onClick={() => toggleFaq(faq.id)}
-                          className="flex items-center justify-between p-4 md:p-5 cursor-pointer select-none gap-4"
-                        >
-                          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                            {faq.question}
-                          </h4>
-                          <div className="text-slate-400 flex-shrink-0">
-                            {isOpen ? <RiArrowUpSLine className="w-5 h-5" /> : <RiArrowDownSLine className="w-5 h-5" />}
-                          </div>
-                        </div>
+                        {/* Question */}
+                        <h4 className="p-4 md:p-5 pb-3 md:pb-3 text-sm font-bold text-slate-800 dark:text-slate-100">
+                          {faq.question}
+                        </h4>
 
-                        {/* Expandable answer panel */}
-                        {isOpen && (
-                          <div className="px-5 pb-5 border-t border-slate-100 dark:border-slate-850 pt-4 bg-slate-50/50 dark:bg-slate-950/10">
-                            <p className="text-xs md:text-sm text-slate-600 dark:text-slate-400 leading-relaxed font-medium">
-                              <span className="whitespace-pre-line">{faq.answer}</span>
-                            </p>
-                          </div>
-                        )}
+                        {/* Answer: always visible, so readers and Google see it without clicking */}
+                        <div className="px-4 md:px-5 pb-4 md:pb-5">
+                          <p className="text-xs md:text-sm text-slate-600 dark:text-slate-400 leading-relaxed font-medium whitespace-pre-line">
+                            {faq.answer}
+                          </p>
+                        </div>
                       </div>
                     );
                   })}

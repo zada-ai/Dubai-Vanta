@@ -24,6 +24,7 @@ const FAQ = lazy(() => import('./pages/FAQ'));
 const Blogs = lazy(() => import('./pages/Blogs'));
 const BlogDetails = lazy(() => import('./pages/BlogDetails'));
 const Admin = lazy(() => import('./pages/Admin'));
+const PolicyPage = lazy(() => import('./pages/PolicyPage'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 function App() {
@@ -36,6 +37,7 @@ function App() {
           <Route path="/" element={<MainLayout />}>
             <Route index element={<Home />} />
             <Route path="shop" element={<Shop />} />
+            <Route path="category/:categoryId" element={<Shop />} />
             <Route path="product/:id" element={<ProductDetails />} />
             <Route path="cart" element={<Cart />} />
             <Route path="wishlist" element={<Wishlist />} />
@@ -50,6 +52,10 @@ function App() {
             <Route path="contact" element={<Contact />} />
             <Route path="about" element={<About />} />
             <Route path="faq" element={<FAQ />} />
+            <Route path="privacy" element={<PolicyPage pageKey="privacy" path="/privacy" />} />
+            <Route path="terms" element={<PolicyPage pageKey="terms" path="/terms" />} />
+            <Route path="shipping" element={<PolicyPage pageKey="shipping" path="/shipping" />} />
+            <Route path="returns" element={<PolicyPage pageKey="returns" path="/returns" />} />
             <Route path="admin" element={<Admin />} />
             <Route path="admin/:tab" element={<Admin />} />
             
