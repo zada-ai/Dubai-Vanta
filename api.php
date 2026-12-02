@@ -2592,6 +2592,42 @@ if ($method === 'DELETE' && preg_match('#^/api/contact/([0-9]+)/?$#', $path, $ma
     }
 }
 
+// 6.5. GET /api/geo (Visitor IP Country Detection for Auto-Translation)
+if ($method === 'GET' && preg_match('#^/api/geo/?$#', $path)) {
+    header('Cache-Control: private, max-age=3600');
+    $countryCode = strtoupper(trim(
+        $_SERVER['HTTP_CF_IPCOUNTRY']
+        ?? $_SERVER['HTTP_X_COUNTRY_CODE']
+        ?? $_SERVER['GEOIP_COUNTRY_CODE']
+        ?? ''
+    ));
+
+    if (!$countryCode || $countryCode === 'XX' || $countryCode === 'T1') {
+        $rawIp = $_SERVER['HTTP_CF_CONNECTING_IP']
+            ?? $_SERVER['HTTP_X_FORWARDED_FOR']
+            ?? $_SERVER['REMOTE_ADDR']
+            ?? '';
+        $ip = trim(explode(',', $rawIp)[0]);
+
+        if ($ip && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            $ctx = stream_context_create(['http' => ['timeout' => 2]]);
+            $geoJson = @file_get_contents("http://ip-api.com/json/" . urlencode($ip) . "?fields=status,countryCode,country", false, $ctx);
+            if ($geoJson) {
+                $geoData = json_decode($geoJson, true);
+                if (!empty($geoData['status']) && $geoData['status'] === 'success' && !empty($geoData['countryCode'])) {
+                    $countryCode = strtoupper($geoData['countryCode']);
+                }
+            }
+        }
+    }
+
+    echo json_encode([
+        'success' => true,
+        'countryCode' => $countryCode ?: null
+    ]);
+    exit;
+}
+
 // 7. GET /api/health
 if ($method === 'GET' && preg_match('#^/api/health/?$#', $path)) {
     echo json_encode(['status' => 'ok', 'mode' => 'php_pdo_fallback', 'database' => 'connected']);

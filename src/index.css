@@ -156,7 +156,7 @@ h2.uppercase {
 html,
 body,
 #root {
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100vw;
   width: 100%;
 }
@@ -285,4 +285,19 @@ body {
   .nav-desktop-search {
     display: flex !important;
   }
+  .nav-desktop-action {
+    display: flex !important;
+  }
+}
+
+/* Hide default Google Translate top banner & keep layout clean */
+.goog-te-banner-frame.skiptranslate,
+.goog-te-gadget-simple,
+iframe.goog-te-banner-frame,
+body > .skiptranslate {
+  display: none !important;
+}
+
+body {
+  top: 0 !important;
 }

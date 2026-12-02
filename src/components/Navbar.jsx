@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { categories as defaultCategories } from '../data/mockData';
 import AnnouncementTicker from './AnnouncementTicker';
+import LanguageSwitcher from './LanguageSwitcher';
 import { 
   RiShoppingBagLine, 
   RiHeartLine, 
@@ -42,6 +43,8 @@ const Navbar = () => {
   const [mobileCatOpen, setMobileCatOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [logoError, setLogoError] = useState(false);
+  const [navHidden, setNavHidden] = useState(false);
+  const [navFloating, setNavFloating] = useState(false);
 
   // References for outside click and hover handling
   const mobileMenuRef = useRef(null);
@@ -49,6 +52,33 @@ const Navbar = () => {
   const searchBarRef = useRef(null);
   const searchButtonRef = useRef(null);
   const mouseLeaveTimeoutRef = useRef(null);
+  const lastScrollYRef = useRef(0);
+
+  // Smart scroll behavior (Desktop & Mobile): hide on scroll down, floating pill on scroll up
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentY = window.scrollY || window.pageYOffset || 0;
+      const lastY = lastScrollYRef.current;
+
+      if (currentY <= 40) {
+        setNavFloating(false);
+        setNavHidden(false);
+      } else {
+        setNavFloating(true);
+        if (mobileMenuOpen || showSearch || userDropdownOpen) {
+          setNavHidden(false);
+        } else if (currentY > lastY + 8) {
+          setNavHidden(true);
+        } else if (currentY < lastY - 6) {
+          setNavHidden(false);
+        }
+      }
+      lastScrollYRef.current = currentY;
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [mobileMenuOpen, showSearch, userDropdownOpen]);
 
   const rawCategories = (appCategories && appCategories.length > 0) ? appCategories : defaultCategories;
   const categories = useMemo(() => {
@@ -168,10 +198,24 @@ const Navbar = () => {
     : null;
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-white/95 dark:bg-slate-950/95 border-b border-slate-200/60 dark:border-slate-800/60 transition-colors duration-200">
-      <AnnouncementTicker ticker={announcementTicker} />
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 gap-2 sm:gap-4">
+    <header
+      className={`sticky z-40 w-full transition-all duration-300 ${
+        navHidden
+          ? 'top-0 -translate-y-full opacity-0 pointer-events-none'
+          : navFloating
+          ? 'top-2.5 sm:top-3.5 px-2.5 sm:px-6 pointer-events-none translate-y-0 opacity-100'
+          : 'top-0 backdrop-blur-md bg-white/95 dark:bg-slate-950/95 border-b border-slate-200/60 dark:border-slate-800/60 translate-y-0 opacity-100'
+      }`}
+    >
+      {!navFloating && <AnnouncementTicker ticker={announcementTicker} />}
+      <div
+        className={
+          navFloating
+            ? 'pointer-events-auto max-w-6xl mx-auto px-3.5 sm:px-6 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-[0_12px_36px_rgba(23,8,20,0.14)] transition-all duration-300'
+            : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 transition-all duration-300'
+        }
+      >
+        <div className={`flex items-center justify-between gap-2 sm:gap-4 ${navFloating ? 'h-14 sm:h-15' : 'h-16'}`}>
           
           {/* Logo / Brand */}
           <div className="shrink-0 flex items-center min-w-0">
@@ -307,10 +351,13 @@ const Navbar = () => {
               {showSearch ? <RiCloseLine className="w-5 h-5" /> : <RiSearchLine className="w-5 h-5" />}
             </button>
 
+            {/* Language Switcher (Auto-detected by IP, manually switchable) */}
+            <LanguageSwitcher compact />
+
             {/* Theme Toggle (Hidden on mobile) */}
             <button
               onClick={() => setDarkMode(!darkMode)}
-              className="hidden sm:flex p-2 sm:p-2.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer items-center justify-center"
+              className="hidden sm:flex nav-desktop-action p-2 sm:p-2.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer items-center justify-center"
               aria-label="Toggle theme"
             >
               {darkMode ? <RiSunLine className="w-5 h-5" /> : <RiMoonLine className="w-5 h-5" />}
@@ -346,7 +393,7 @@ const Navbar = () => {
 
             {/* User Dropdown / Login (Hidden on mobile) */}
             {user ? (
-              <div className="hidden sm:flex relative items-center">
+              <div className="hidden sm:flex nav-desktop-action relative items-center">
                 {user.role === 'admin' || user.role === 'superadmin' || user.role === 'supermanager' ? (
                   <>
                     <Link
@@ -479,7 +526,7 @@ const Navbar = () => {
             ) : (
               <Link
                 to="/login"
-                className="hidden sm:flex p-2 sm:p-2.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all items-center"
+                className="hidden sm:flex nav-desktop-action p-2 sm:p-2.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all items-center"
                 aria-label="Login"
                 title="Sign In"
               >
