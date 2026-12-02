@@ -60,14 +60,9 @@ const CashOnDeliveryModal = () => {
     fullName: '',
     email: '',
     phone: '+971 ',
-    altPhone: '',
     emirate: 'Dubai',
     area: '',
     street: '',
-    landmark: '',
-    deliveryTime: 'Anytime (Fastest Dispatch)',
-    changeNote: 'I will have exact cash ready',
-    instructions: ''
   });
 
   // Pre-fill user data when modal opens
@@ -120,13 +115,8 @@ const CashOnDeliveryModal = () => {
       return;
     }
 
-    if (!formData.area.trim()) {
-      triggerToast('Please enter your Area / Neighborhood (e.g. Downtown Dubai).', 'warning');
-      return;
-    }
-
     if (!formData.street.trim()) {
-      triggerToast('Please enter your Building Name, Villa or Flat number.', 'warning');
+      triggerToast('Please enter your full address (area, building and flat or villa).', 'warning');
       return;
     }
 
@@ -137,15 +127,9 @@ const CashOnDeliveryModal = () => {
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
         phone: formData.phone.trim(),
-        altPhone: formData.altPhone.trim(),
         emirate: formData.emirate,
-        area: formData.area.trim(),
         street: formData.street.trim(),
-        landmark: formData.landmark.trim(),
-        deliveryTime: formData.deliveryTime,
-        changeNote: formData.changeNote,
-        instructions: formData.instructions.trim(),
-        city: formData.area.trim() || formData.emirate,
+        city: formData.emirate,
         state: formData.emirate,
         country: 'United Arab Emirates',
         zip: '00000'
@@ -153,7 +137,7 @@ const CashOnDeliveryModal = () => {
 
       const paymentPayload = {
         method: 'Cash on Delivery',
-        details: `Doorstep Cash on Delivery in ${formData.emirate}. Change: ${formData.changeNote}. Time: ${formData.deliveryTime}`,
+        details: `Doorstep Cash on Delivery in ${formData.emirate}`,
         status: 'Pending (Pay upon arrival)'
       };
 
@@ -319,21 +303,6 @@ const CashOnDeliveryModal = () => {
               </div>
             </div>
 
-            {/* Alternative Phone */}
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                Alternative Phone (Optional)
-              </label>
-              <input
-                type="tel"
-                name="altPhone"
-                value={formData.altPhone}
-                onChange={handleChange}
-                placeholder="+971 55 987 6543"
-                className="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
-              />
-            </div>
-
             {/* Email (order confirmation + status updates) */}
             <div className="sm:col-span-2">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
@@ -358,26 +327,10 @@ const CashOnDeliveryModal = () => {
               <SelectField name="emirate" value={formData.emirate} onChange={handleChange} options={UAE_EMIRATES} ariaLabel="Emirate" />
             </div>
 
-            {/* Area / Neighborhood */}
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                Area / Neighborhood *
-              </label>
-              <input
-                type="text"
-                name="area"
-                required
-                value={formData.area}
-                onChange={handleChange}
-                placeholder="e.g. Downtown, Marina, Business Bay, Deira"
-                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
-              />
-            </div>
-
-            {/* Street / Building & Flat */}
+            {/* Full address: area + building + flat in one box */}
             <div className="sm:col-span-2">
               <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                Building Name, Street & Apartment / Villa # *
+                Full Address (Area, Building, Flat / Villa) *
               </label>
               <input
                 type="text"
@@ -385,59 +338,11 @@ const CashOnDeliveryModal = () => {
                 required
                 value={formData.street}
                 onChange={handleChange}
-                placeholder="e.g. Marina Gate Tower 1, Flat 1204, Al Marsa Street"
+                placeholder="e.g. Dubai Marina, Marina Gate Tower 1, Flat 1204"
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
               />
             </div>
 
-            {/* Nearest Landmark */}
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                Nearest Landmark (Optional)
-              </label>
-              <div className="relative">
-                <RiMapPinLine className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-                <input
-                  type="text"
-                  name="landmark"
-                  value={formData.landmark}
-                  onChange={handleChange}
-                  placeholder="e.g. Opposite Mall, Near Metro"
-                  className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
-            </div>
-
-            {/* Preferred Delivery Time */}
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                Preferred Delivery Time Slot
-              </label>
-              <SelectField name="deliveryTime" value={formData.deliveryTime} onChange={handleChange} options={DELIVERY_TIMES} icon={RiTimeLine} ariaLabel="Preferred delivery time slot" />
-            </div>
-
-            {/* Cash Change Note */}
-            <div className="sm:col-span-2">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                Cash Change Note for Rider
-              </label>
-              <SelectField name="changeNote" value={formData.changeNote} onChange={handleChange} options={CHANGE_OPTIONS} icon={RiMoneyDollarCircleLine} ariaLabel="Cash on delivery note" />
-            </div>
-
-            {/* Driver Instructions */}
-            <div className="sm:col-span-2">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                Special Delivery Instructions (Optional)
-              </label>
-              <textarea
-                name="instructions"
-                rows="2"
-                value={formData.instructions}
-                onChange={handleChange}
-                placeholder="e.g. Call before coming, or leave with building security if not answering."
-                className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
-              />
-            </div>
           </div>
 
           {/* Price Breakdown Footer & Submit */}

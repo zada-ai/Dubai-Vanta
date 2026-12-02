@@ -171,7 +171,7 @@ const Shop = () => {
       />
 
       {/* Filter and Action Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4 border-b border-slate-200/60 dark:border-slate-800/80 pb-3 sm:pb-4">
+      <div className="flex items-center justify-between gap-2.5 sm:gap-4 border-b border-slate-200/60 dark:border-slate-800/80 pb-3 sm:pb-4">
         <div className="text-left">
           <p className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-350">
             Showing {filteredProducts.length} {filteredProducts.length === 1 ? 'item' : 'items'}
@@ -179,43 +179,14 @@ const Shop = () => {
           </p>
         </div>
 
-        {/* Search Input, Category Selector and Filter Trigger */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-          {/* Row with Category Selector and Filter Button on Mobile */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <SelectField
-              className="flex-1 sm:w-60 sm:flex-initial"
-              value={filters.category}
-              onChange={(e) => handleCategorySelect(e.target.value)}
-              ariaLabel="Filter by Category"
-              options={[
-                { value: 'all', label: 'All Categories' },
-                ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
-              ]}
-            />
-
-            {/* Mobile Filter Button (only visible on mobile screens < 768px) */}
-            <button
-              onClick={() => setMobileFiltersOpen(true)}
-              className="md:hidden shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-350 hover:bg-slate-50 cursor-pointer shadow-xs"
-            >
-              <RiFilterLine className="w-3.5 h-3.5" />
-              <span>Filters</span>
-            </button>
-          </div>
-
-          {/* Live Search Field */}
-          <div className="relative w-full sm:w-60">
-            <input
-              type="text"
-              placeholder="Search in catalog..."
-              value={filters.search}
-              onChange={handleSearchChange}
-              className="w-full pl-8 sm:pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500 shadow-xs"
-            />
-            <RiSearchLine className="absolute left-2.5 sm:left-3 top-2.5 text-slate-400 w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </div>
-        </div>
+        {/* Mobile Filter Button (only visible on mobile screens < 768px) */}
+        <button
+          onClick={() => setMobileFiltersOpen(true)}
+          className="md:hidden shrink-0 flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-350 hover:bg-slate-50 cursor-pointer shadow-xs"
+        >
+          <RiFilterLine className="w-3.5 h-3.5" />
+          <span>Filters</span>
+        </button>
       </div>
 
       {/* Two Column Grid: Left Sidebar on md (768px)+ screens, Product Grid on right */}
