@@ -591,7 +591,11 @@ export const AppProvider = ({ children }) => {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length >= 2) {
-          const isOld = parsed.some(s => s.title?.includes('Sneakers') || s.title?.includes('Oak Chair') || !s.bgColor?.includes('#35152F'));
+          // Template/demo slides saved by older versions of the site are never reused
+          const isOld = parsed.some(s =>
+            /Sneakers|Oak Chair|AeroSound|Vanta Chrono|Royal Oud/i.test(s.title || '') ||
+            String(s.image || '').includes('images.unsplash.com') ||
+            !s.bgColor?.includes('#35152F'));
           if (!isOld) return parsed;
         }
       } catch (_) {}
@@ -815,7 +819,7 @@ export const AppProvider = ({ children }) => {
 
   // Sync settings with backend
   useEffect(() => {
-    fetch('/api/settings')
+    fetch('/api/settings', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.settings) {
