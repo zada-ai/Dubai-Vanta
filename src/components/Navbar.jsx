@@ -375,20 +375,6 @@ const Navbar = () => {
               {darkMode ? <RiSunLine className="w-5 h-5" /> : <RiMoonLine className="w-5 h-5" />}
             </button>
 
-            {/* Wishlist Link (Desktop bar; inside mobile drawer on mobile) */}
-            <Link
-              to="/wishlist"
-              className="hidden sm:flex nav-desktop-action p-2 sm:p-2.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all relative items-center justify-center"
-              aria-label="Wishlist"
-            >
-              <RiHeartLine className="w-5 h-5" />
-              {wishlistCount > 0 && (
-                <span className="absolute top-0.5 right-0.5 sm:top-1.5 sm:right-1.5 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#A83E68] text-white font-bold text-[8px] sm:text-[9px] flex items-center justify-center leading-none shadow-xs">
-                  {wishlistCount}
-                </span>
-              )}
-            </Link>
-
             {/* Cart Link */}
             <Link
               to="/cart"
