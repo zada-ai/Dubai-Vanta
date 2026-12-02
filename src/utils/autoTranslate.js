@@ -151,55 +151,18 @@ export function triggerLanguageChange(langCode, { isManual = false } = {}) {
 }
 
 export async function detectVisitorCountryAndTranslate() {
+  try {
+    localStorage.removeItem(GEO_CACHE_KEY);
+  } catch (_) {}
+
   const manualLang = localStorage.getItem(USER_LANG_KEY);
-  if (manualLang) {
-    if (manualLang !== 'en') {
-      triggerLanguageChange(manualLang, { isManual: false });
-    } else {
-      applyDocumentDirection('en');
-    }
+  if (manualLang && manualLang !== 'en') {
+    triggerLanguageChange(manualLang, { isManual: false });
     return manualLang;
   }
 
-  let countryCode = null;
-  try {
-    const cached = JSON.parse(localStorage.getItem(GEO_CACHE_KEY) || 'null');
-    if (cached && cached.countryCode && Date.now() - cached.ts < 12 * 60 * 60 * 1000) {
-      countryCode = cached.countryCode;
-    }
-  } catch (_) {}
-
-  if (!countryCode) {
-    try {
-      const res = await fetch('/api/geo');
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.countryCode) countryCode = data.countryCode;
-      }
-    } catch (_) {}
-  }
-
-  if (!countryCode) {
-    try {
-      const res = await fetch('https://get.geojs.io/v1/ip/country.json');
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.country) countryCode = data.country;
-      }
-    } catch (_) {}
-  }
-
-  if (countryCode) {
-    try {
-      localStorage.setItem(GEO_CACHE_KEY, JSON.stringify({ countryCode, ts: Date.now() }));
-    } catch (_) {}
-  }
-
-  const targetLang = getLangFromCountry(countryCode);
-  if (targetLang && targetLang !== 'en') {
-    triggerLanguageChange(targetLang, { isManual: false });
-  } else {
-    applyDocumentDirection('en');
-  }
-  return targetLang;
+  // Default to English (no IP auto-translation)
+  setGoogTransCookie('en');
+  applyDocumentDirection('en');
+  return 'en';
 }
