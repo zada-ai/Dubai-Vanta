@@ -173,7 +173,7 @@ const Footer = () => {
                     <img
                       src={storeLogo}
                       alt="Store Logo"
-                      className="h-8 max-h-8 w-auto max-w-[160px] object-contain dark:invert dark:hue-rotate-180"
+                      className="h-12 sm:h-14 w-auto max-w-[210px] object-contain dark:invert dark:hue-rotate-180"
                     />
                   ) : (
                     <div className="flex items-center gap-2">
