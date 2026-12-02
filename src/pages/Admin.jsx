@@ -1336,9 +1336,9 @@ const Admin = () => {
         onLogout={logout}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col lg:pl-64">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 h-16 flex items-center gap-3 px-4 sm:px-6 lg:px-8 bg-white/90 dark:bg-[#170814]/90 backdrop-blur-md border-b border-slate-200/70 dark:border-white/5">
+        <header className="fixed top-0 right-0 left-0 lg:left-64 z-30 h-16 flex items-center gap-3 px-4 sm:px-6 lg:px-8 bg-white/90 dark:bg-[#170814]/90 backdrop-blur-md border-b border-slate-200/70 dark:border-white/5">
           <button
             type="button"
             onClick={() => setIsSidebarOpen(true)}
@@ -1377,7 +1377,7 @@ const Admin = () => {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+        <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-22 pb-6 space-y-8">
       {/* Store Logo Management - SVG & Pure Logo Only */}
       {activeTab === 'branding' && (
       <section className="bg-gradient-to-br from-white to-slate-50 dark:from-slate-900 dark:to-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs">

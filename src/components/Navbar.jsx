@@ -36,7 +36,6 @@ const Navbar = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchCategory, setSearchCategory] = useState('all');
   const [showSearch, setShowSearch] = useState(false);
-  const [categoriesDropdownOpen, setCategoriesDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileCatOpen, setMobileCatOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -47,7 +46,6 @@ const Navbar = () => {
   const mobileMenuButtonRef = useRef(null);
   const searchBarRef = useRef(null);
   const searchButtonRef = useRef(null);
-  const categoriesDropdownRef = useRef(null);
   const mouseLeaveTimeoutRef = useRef(null);
 
   const rawCategories = (appCategories && appCategories.length > 0) ? appCategories : defaultCategories;
@@ -64,7 +62,6 @@ const Navbar = () => {
   useEffect(() => {
     setMobileMenuOpen(false);
     setShowSearch(false);
-    setCategoriesDropdownOpen(false);
     setUserDropdownOpen(false);
     setMobileCatOpen(false);
   }, [location.pathname, location.search]);
@@ -144,21 +141,6 @@ const Navbar = () => {
     };
   }, [showSearch]);
 
-  // Outside click for categories dropdown
-  useEffect(() => {
-    if (!categoriesDropdownOpen) return;
-
-    const handleCatOutsideClick = (e) => {
-      if (categoriesDropdownRef.current?.contains(e.target)) return;
-      setCategoriesDropdownOpen(false);
-    };
-
-    document.addEventListener('mousedown', handleCatOutsideClick);
-    return () => {
-      document.removeEventListener('mousedown', handleCatOutsideClick);
-    };
-  }, [categoriesDropdownOpen]);
-
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     const params = new URLSearchParams();
@@ -216,65 +198,6 @@ const Navbar = () => {
             <Link to="/shop" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
               Shop
             </Link>
-
-            {/* Categories Dropdown Menu */}
-            <div 
-              ref={categoriesDropdownRef}
-              className="relative"
-              onMouseEnter={() => setCategoriesDropdownOpen(true)}
-              onMouseLeave={() => setCategoriesDropdownOpen(false)}
-            >
-              <button
-                type="button"
-                onClick={() => setCategoriesDropdownOpen(!categoriesDropdownOpen)}
-                className="flex items-center gap-1 hover:text-primary-600 dark:hover:text-primary-400 transition-colors py-1 cursor-pointer font-semibold"
-              >
-                <RiGridFill className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-                <span>Categories</span>
-                <RiArrowDownSLine className={`w-3.5 h-3.5 transition-transform duration-200 ${categoriesDropdownOpen ? 'rotate-180 text-primary-600' : ''}`} />
-              </button>
-
-              {categoriesDropdownOpen && (
-                <div className="absolute left-0 top-full pt-1.5 w-64 z-50 animate-fade-in">
-                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl py-2 overflow-hidden">
-                    <div className="px-3.5 py-1.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">All Categories</span>
-                      <Link 
-                        to="/shop" 
-                        onClick={() => setCategoriesDropdownOpen(false)}
-                        className="text-[10px] font-bold text-primary-600 dark:text-primary-400 hover:underline"
-                      >
-                        View All
-                      </Link>
-                    </div>
-                    <div className="py-1 max-h-72 overflow-y-auto">
-                      <Link
-                        to="/shop"
-                        onClick={() => setCategoriesDropdownOpen(false)}
-                        className="flex items-center justify-between px-3.5 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                      >
-                        <span>All Products</span>
-                        <span className="text-[10px] text-primary-600 dark:text-primary-400 font-semibold">Catalog</span>
-                      </Link>
-                      {categories.map((cat) => (
-                        <Link
-                          key={cat.id}
-                          to={`/shop?category=${encodeURIComponent(cat.id)}`}
-                          onClick={() => setCategoriesDropdownOpen(false)}
-                          className="flex items-center justify-between px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                        >
-                          <span className="truncate">{cat.name}</span>
-                          {cat.count ? (
-                            <span className="text-[10px] font-mono text-slate-400">{cat.count}</span>
-                          ) : null}
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
             <Link to="/about" className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
               About
             </Link>
