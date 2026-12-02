@@ -54,6 +54,19 @@ export const defaultSocialLinks = [
   { id: 'youtube', platform: 'youtube', label: 'YouTube', altText: 'Subscribe to our YouTube channel', href: 'https://youtube.com', enabled: false }
 ];
 
+export const defaultAnnouncementTicker = {
+  isVisible: true,
+  speedSeconds: 28,
+  bgColor: '',
+  textColor: '',
+  separator: '+',
+  items: [
+    { id: 'ad-1', text: '👋 Welcome to Vanta Dubai', link: '/shop' },
+    { id: 'ad-2', text: '🚚 Fast delivery across UAE', link: '/shop' },
+    { id: 'ad-3', text: '💵 Cash on delivery available', link: '/shop' }
+  ]
+};
+
 export const defaultPromoBanner = {
   badge: 'LIMITED TIME OFFER',
   title: 'Enjoy 20% Off Your First Purchase',
@@ -650,6 +663,28 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('promoBanner', JSON.stringify(promoBanner));
   }, [promoBanner]);
 
+  // Top Announcement / Ad Ticker State (Controlled via Super Admin, persisted in DB settings)
+  const [announcementTicker, setAnnouncementTicker] = useState(() => {
+    const saved = localStorage.getItem('announcementTicker');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            ...defaultAnnouncementTicker,
+            ...parsed,
+            items: Array.isArray(parsed.items) ? parsed.items : defaultAnnouncementTicker.items
+          };
+        }
+      } catch (_) {}
+    }
+    return defaultAnnouncementTicker;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('announcementTicker', JSON.stringify(announcementTicker));
+  }, [announcementTicker]);
+
   // Dynamic DOM Meta Tag & Schema Graph Sync
   useEffect(() => {
     if (!seoSettings) return;
@@ -835,6 +870,17 @@ export const AppProvider = ({ children }) => {
           if (data.settings.promoBanner && typeof data.settings.promoBanner === 'object') {
             setPromoBanner(data.settings.promoBanner);
             localStorage.setItem('promoBanner', JSON.stringify(data.settings.promoBanner));
+          }
+          if (data.settings.announcementTicker && typeof data.settings.announcementTicker === 'object') {
+            const nextTicker = {
+              ...defaultAnnouncementTicker,
+              ...data.settings.announcementTicker,
+              items: Array.isArray(data.settings.announcementTicker.items)
+                ? data.settings.announcementTicker.items
+                : defaultAnnouncementTicker.items
+            };
+            setAnnouncementTicker(nextTicker);
+            localStorage.setItem('announcementTicker', JSON.stringify(nextTicker));
           }
           if (Array.isArray(data.settings.coupons)) {
             setStoreCoupons(data.settings.coupons);
@@ -1398,6 +1444,46 @@ export const AppProvider = ({ children }) => {
       });
     } catch (_) {}
     triggerToast('Promotional banner reset to default.', 'info');
+  };
+
+  const updateAnnouncementTicker = async (updates) => {
+    const next = {
+      ...announcementTicker,
+      ...updates,
+      items: Array.isArray(updates?.items) ? updates.items : announcementTicker.items
+    };
+    setAnnouncementTicker(next);
+    localStorage.setItem('announcementTicker', JSON.stringify(next));
+    try {
+      const res = await authFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ announcementTicker: next })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        triggerToast(data.message || 'Failed to save ticker to database.', 'error');
+        return false;
+      }
+      triggerToast('Top ad ticker saved to database!', 'success');
+      return true;
+    } catch (_) {
+      triggerToast('Saved locally, but could not reach server.', 'warning');
+      return false;
+    }
+  };
+
+  const resetAnnouncementTicker = async () => {
+    setAnnouncementTicker(defaultAnnouncementTicker);
+    localStorage.setItem('announcementTicker', JSON.stringify(defaultAnnouncementTicker));
+    try {
+      await authFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ announcementTicker: defaultAnnouncementTicker })
+      });
+    } catch (_) {}
+    triggerToast('Top ad ticker reset to default.', 'info');
   };
 
   const uploadOgImage = async (file) => {
@@ -2326,6 +2412,9 @@ export const AppProvider = ({ children }) => {
         updatePromoBanner,
         uploadPromoImage,
         resetPromoBanner,
+        announcementTicker,
+        updateAnnouncementTicker,
+        resetAnnouncementTicker,
         features,
         updateFeature,
         resetFeatures,

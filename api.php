@@ -1374,9 +1374,13 @@ function store_uploaded_image($file, $prefix) {
 
 // 4.1. POST /api/settings (admin: save store settings - hero, SEO, features, store name...)
 if ($method === 'POST' && preg_match('#^/api/settings/?$#', $path)) {
-    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $authUser = current_user($pdo);
+    if (!is_admin_user($authUser)) deny(403, 'You do not have permission to do this.');
     $body = json_decode($input, true);
     if (!is_array($body) || empty($body)) deny(400, 'No settings sent.');
+    if (array_key_exists('announcementTicker', $body) && !in_array($authUser['role'] ?? '', ['superadmin', 'supermanager'], true)) {
+        deny(403, 'Only Super Admin can update the top announcement ticker.');
+    }
     try {
         save_settings($pdo, $body);
         echo json_encode(['success' => true]);

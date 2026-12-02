@@ -6,6 +6,7 @@ import AdminSidebar, { ADMIN_TAB_TITLES } from '../components/AdminSidebar';
 import AdminCoupons from '../components/AdminCoupons';
 import AdminReviews from '../components/AdminReviews';
 import AdminPages from '../components/AdminPages';
+import AnnouncementTicker from '../components/AnnouncementTicker';
 import {
   RiMenuLine,
   RiSunLine,
@@ -114,6 +115,9 @@ const Admin = () => {
     updatePromoBanner,
     uploadPromoImage,
     resetPromoBanner,
+    announcementTicker,
+    updateAnnouncementTicker,
+    resetAnnouncementTicker,
     features,
     updateFeature,
     resetFeatures,
@@ -359,6 +363,58 @@ const Admin = () => {
       setEditingPromo({ ...promoBanner });
     }
   }, [promoBanner]);
+
+  // Top Announcement / Ad Ticker Editing State (Super Admin Only)
+  const [editingTicker, setEditingTicker] = useState(null);
+  const [isSavingTicker, setIsSavingTicker] = useState(false);
+
+  useEffect(() => {
+    if (announcementTicker) {
+      setEditingTicker({
+        ...announcementTicker,
+        items: Array.isArray(announcementTicker.items)
+          ? announcementTicker.items.map((item) => ({ ...item }))
+          : []
+      });
+    }
+  }, [announcementTicker]);
+
+  const handleAddTickerItem = () => {
+    setEditingTicker((prev) => ({
+      ...(prev || {}),
+      items: [
+        ...((prev && prev.items) || []),
+        { id: `ad-${Date.now()}`, text: '✨ New announcement or offer', link: '/shop' }
+      ]
+    }));
+  };
+
+  const handleRemoveTickerItem = (index) => {
+    setEditingTicker((prev) => ({
+      ...prev,
+      items: (prev?.items || []).filter((_, i) => i !== index)
+    }));
+  };
+
+  const handleTickerItemChange = (index, field, value) => {
+    setEditingTicker((prev) => ({
+      ...prev,
+      items: (prev?.items || []).map((item, i) =>
+        i === index ? { ...item, [field]: value } : item
+      )
+    }));
+  };
+
+  const handleSaveTicker = async (e) => {
+    e.preventDefault();
+    if (!editingTicker) return;
+    setIsSavingTicker(true);
+    try {
+      await updateAnnouncementTicker(editingTicker);
+    } finally {
+      setIsSavingTicker(false);
+    }
+  };
 
   // Per-Page SEO & Global SEO State
   const [activeSeoPage, setActiveSeoPage] = useState('home'); // 'home' | 'shop' | 'about' | 'contact' | 'faq' | 'global'
@@ -2341,6 +2397,233 @@ const Admin = () => {
               </div>
             </form>
           )}
+        </div>
+      )}
+
+      {/* TAB CONTENT: TOP ANNOUNCEMENT / AD TICKER (SUPER ADMIN ONLY) */}
+      {activeTab === 'announcement' && (user?.role === 'superadmin' || user?.role === 'supermanager') && editingTicker && (
+        <div className="space-y-6 text-left">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[10px] font-black uppercase tracking-wider">
+                  <RiShieldCheckLine className="w-3 h-3" /> Super Admin Access
+                </span>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                  Top Navbar Announcement &amp; Ads Ticker
+                </h3>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Navbar ke bilkul upar chalne wali scrolling ads strip yahan se edit karein. Tamam changes database mein save hoti hain aur live visitors ko turant show hoti hain.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={resetAnnouncementTicker}
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-2xl transition cursor-pointer self-start sm:self-auto"
+            >
+              <RiRefreshLine className="w-4 h-4" /> Reset Default
+            </button>
+          </div>
+
+          {/* Live Preview */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-400">
+                Live Preview
+              </span>
+              {!editingTicker.isVisible && (
+                <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full font-bold">
+                  Hidden on Storefront
+                </span>
+              )}
+            </div>
+            {editingTicker.isVisible ? (
+              <AnnouncementTicker ticker={editingTicker} isPreview />
+            ) : (
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 py-4 text-center text-xs text-slate-400">
+                Top Ad Ticker is currently turned off. Enable the toggle below to display it above the navbar.
+              </div>
+            )}
+          </div>
+
+          {/* Editor Form */}
+          <form onSubmit={handleSaveTicker} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-6">
+            {/* Visibility & Display Settings */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800">
+                <div>
+                  <span className="block text-xs font-bold text-slate-900 dark:text-white">Show Top Ad Bar</span>
+                  <span className="text-[11px] text-slate-400">Display above navbar</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingTicker({ ...editingTicker, isVisible: !editingTicker.isVisible })}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer ${
+                    editingTicker.isVisible ? 'bg-primary-600' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      editingTicker.isVisible ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Separator Symbol
+                </label>
+                <input
+                  type="text"
+                  maxLength={5}
+                  value={editingTicker.separator ?? '+'}
+                  onChange={(e) => setEditingTicker({ ...editingTicker, separator: e.target.value })}
+                  placeholder="+"
+                  className="w-full px-3.5 py-2.5 text-sm font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Scroll Speed (Seconds: {editingTicker.speedSeconds || 28}s)
+                </label>
+                <input
+                  type="range"
+                  min={10}
+                  max={60}
+                  step={2}
+                  value={editingTicker.speedSeconds || 28}
+                  onChange={(e) => setEditingTicker({ ...editingTicker, speedSeconds: Number(e.target.value) })}
+                  className="w-full accent-primary-600 mt-2 cursor-pointer"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Bg Color
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={editingTicker.bgColor || '#ffffff'}
+                      onChange={(e) => setEditingTicker({ ...editingTicker, bgColor: e.target.value })}
+                      className="h-9 w-10 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer bg-transparent"
+                    />
+                    {editingTicker.bgColor && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingTicker({ ...editingTicker, bgColor: '' })}
+                        className="text-[10px] font-bold text-slate-400 hover:text-rose-500 cursor-pointer"
+                        title="Reset to theme default"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Text Color
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={editingTicker.textColor || '#1e1b18'}
+                      onChange={(e) => setEditingTicker({ ...editingTicker, textColor: e.target.value })}
+                      className="h-9 w-10 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer bg-transparent"
+                    />
+                    {editingTicker.textColor && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingTicker({ ...editingTicker, textColor: '' })}
+                        className="text-[10px] font-bold text-slate-400 hover:text-rose-500 cursor-pointer"
+                        title="Reset to theme default"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Ticker Items */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                  Running Ad Messages ({editingTicker.items?.length || 0})
+                </h4>
+                <button
+                  type="button"
+                  onClick={handleAddTickerItem}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  <RiAddLine className="w-4 h-4" /> Add Ad Item
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {(editingTicker.items || []).map((item, idx) => (
+                  <div
+                    key={item.id || idx}
+                    className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800"
+                  >
+                    <div className="md:col-span-7">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        Ad Text / Emoji #{idx + 1}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={item.text || ''}
+                        onChange={(e) => handleTickerItemChange(idx, 'text', e.target.value)}
+                        placeholder="e.g. 🚚 Fast delivery across UAE"
+                        className="w-full px-3.5 py-2 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                      />
+                    </div>
+                    <div className="md:col-span-4">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        Link URL (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={item.link || ''}
+                        onChange={(e) => handleTickerItemChange(idx, 'link', e.target.value)}
+                        placeholder="/shop or https://..."
+                        className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                      />
+                    </div>
+                    <div className="md:col-span-1 flex justify-end md:pt-4">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTickerItem(idx)}
+                        disabled={(editingTicker.items || []).length <= 1}
+                        className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10 disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
+                        title="Remove item"
+                      >
+                        <RiDeleteBinLine className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="submit"
+                disabled={isSavingTicker}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white text-sm font-bold shadow-md transition cursor-pointer"
+              >
+                <RiSaveLine className="w-4 h-4" />
+                {isSavingTicker ? 'Saving to Database...' : 'Save Top Ad Ticker'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

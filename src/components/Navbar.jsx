@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { categories as defaultCategories } from '../data/mockData';
+import AnnouncementTicker from './AnnouncementTicker';
 import { 
   RiShoppingBagLine, 
   RiHeartLine, 
@@ -28,7 +29,8 @@ const Navbar = () => {
     logout,
     storeLogo,
     storeName,
-    categories: appCategories
+    categories: appCategories,
+    announcementTicker
   } = useApp();
   
   const navigate = useNavigate();
@@ -167,6 +169,7 @@ const Navbar = () => {
 
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-white/95 dark:bg-slate-950/95 border-b border-slate-200/60 dark:border-slate-800/60 transition-colors duration-200">
+      <AnnouncementTicker ticker={announcementTicker} />
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-2 sm:gap-4">
           

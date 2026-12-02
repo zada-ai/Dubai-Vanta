@@ -19,7 +19,8 @@ import {
   RiCloseLine,
   RiLogoutBoxRLine,
   RiExternalLinkLine,
-  RiPagesLine
+  RiPagesLine,
+  RiNotification3Line
 } from 'react-icons/ri';
 
 // Sidebar menu, grouped like a standard store admin. `count` keys come from the `counts` prop.
@@ -38,6 +39,7 @@ const NAV_GROUPS = [
     title: 'Website',
     items: [
       { id: 'branding', label: 'Logo & Branding', icon: RiPaletteLine },
+      { id: 'announcement', label: 'Top Ad Ticker', icon: RiNotification3Line, superOnly: true },
       { id: 'hero', label: 'Hero Slides', icon: RiLayoutTop2Line, count: 'heroSlides' },
       { id: 'features', label: 'Features Bar', icon: RiShieldCheckLine, count: 'features' },
       { id: 'promo', label: 'Promo Banner', icon: RiPriceTag3Line },
