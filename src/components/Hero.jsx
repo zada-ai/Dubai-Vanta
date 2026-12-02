@@ -116,7 +116,7 @@ const Hero = () => {
             {active.description && (
               <motion.p
                 variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }}
-                className="mt-3 md:mt-5 max-w-md text-[13px] md:text-base leading-relaxed text-white/80 line-clamp-2 md:line-clamp-3"
+                className="mt-3 md:mt-5 max-w-md text-[13px] md:text-base leading-relaxed text-white/80 line-clamp-3 md:line-clamp-4"
               >
                 {active.description}
               </motion.p>

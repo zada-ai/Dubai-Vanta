@@ -11,54 +11,63 @@ export const FAQ_CATEGORIES = {
 };
 
 export const defaultPageContent = {
+  // About page copy from the SEO team's "About Page Content and SEO" sheet (2 Dec 2026)
   about: {
-    bannerTitle: 'Our Story',
-    bannerSubtitle: 'Redefining aesthetic living through conscious product design.',
+    bannerLabel: 'Our Story',
+    bannerTitle: 'About Vanta Dubai Online Store',
+    bannerSubtitle: 'Technology, personal care and home essentials for modern life in Dubai.',
     bannerImage: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=1200&auto=format&fit=crop&q=80',
-    storyLabel: 'How we started',
-    storyTitle: 'Crafting Essentials That Elevate Everyday Routines',
+    storyLabel: 'The idea behind Vanta Dubai',
+    storyTitle: 'Everyday Essentials, Brought Together',
     storyText:
-      'Founded in 2026, VANTA DUBAI was born out of a simple frustration: the trade-off between premium aesthetics and everyday functionality. We set out to bridge this gap, curating lifestyle collections that satisfy both design enthusiasts and practical users alike.\n\n' +
-      'Today, we collaborate with award-winning local and international craftspeople to design items that belong in modern environments. Every item in our catalogue is rigorously inspected to align with our values of pure materials, timeless forms, and long-lasting durability.',
+      'The Vanta Dubai online store brings together electronics, health and beauty products, and home and living essentials for shoppers in Dubai. From mobile accessories and beauty tools to kitchen gadgets and practical storage, our collection reflects the different needs of everyday life.\n\n' +
+      'The idea behind Vanta Dubai is simple: the products you buy should have a useful place in your routine. Your day moves between work, personal time and home, and we bring those needs together in one shopping destination. Our aim is to make online shopping in Dubai straightforward, with familiar categories and product information that helps you explore your options.',
     storyImage: 'https://images.unsplash.com/photo-1524758631624-e2822e304c36?w=800&auto=format&fit=crop&q=80',
-    valuesLabel: 'Mission & values',
-    valuesTitle: 'What Drives Us Forward',
-    values: [
+    collectionsLabel: 'What you will find',
+    collectionsTitle: 'Three Collections for Everyday Life',
+    collections: [
       {
-        title: 'Curated Aesthetics',
-        text: 'We choose design over mass production. Every product is handpicked to enrich clean lines and minimal modern spaces.'
+        title: 'Electronics & Smart Accessories',
+        text: 'Explore smart gadgets, wireless audio and mobile accessories for work, travel and entertainment. Find practical technology for the way you connect, listen and get through your day.',
+        link: '/category/electronics'
       },
       {
-        title: 'Conscious Sourcing',
-        text: 'We prioritize FSC-certified woods, recyclable metals, and vegan leathers to minimize ecological footprint and promote sustainable lifestyles.'
+        title: 'Health & Beauty',
+        text: 'Discover skincare, grooming essentials, personal care products and beauty tools. Explore options for your daily routine, from morning preparation to the time you set aside for yourself.',
+        link: '/category/beauty'
       },
       {
-        title: 'Acoustic Durability',
-        text: 'Our designs are made to stay, not for landfills. We back all items with extended warranties to secure lifetime reliability.'
+        title: 'Home & Living',
+        text: 'Browse kitchen accessories, home décor, storage solutions and everyday household essentials. Find useful additions that help make your space more comfortable, organised and personal.',
+        link: '/category/home-decor'
       }
     ],
-    teamLabel: 'Meet the team',
-    teamTitle: 'The Creative Minds Behind VANTA DUBAI',
-    team: [
+    valuesLabel: 'Our mission & values',
+    valuesTitle: 'What Guides Our Choices',
+    mission:
+      'Our mission is to make online shopping more practical and relevant by connecting Dubai shoppers with electronics, health and beauty products, and home essentials that fit everyday needs.',
+    values: [
       {
-        name: 'Sophia Sterling',
-        role: 'CEO & Founder',
-        image: '',
-        bio: 'Sophia has over 15 years of retail tech experience and wanted to build a storefront focused on pure product design and quality.'
+        title: 'Practical Purpose',
+        text: 'We focus on products with a clear role in everyday life, whether they support your workday, become part of your personal care routine or solve a household need.'
       },
       {
-        name: 'Ethan Brooks',
-        role: 'Head of Product Design',
-        image: '',
-        bio: 'Ethan leads the curation team, ensuring every product on our platform meets high aesthetic and functional standards.'
+        title: 'Clear Information',
+        text: 'We aim to present product details in straightforward language, helping customers understand key features, intended uses and available options before deciding what is right for them.'
       },
       {
-        name: 'Nisha Patel',
-        role: 'Customer Experience Lead',
-        image: '',
-        bio: 'Nisha is dedicated to making sure every customer leaves our shop satisfied, coordinating our 24/7 client relations department.'
+        title: 'Everyday Value',
+        text: 'We believe value comes from finding a product that suits a real need. Our approach considers useful features, personal preferences and price when shaping our product range.'
       }
-    ]
+    ],
+    ctaTitle: 'Discover Your Next Everyday Essential',
+    ctaText: 'Explore the Vanta Dubai online store for electronics, health and beauty products, and home essentials that fit your routine.',
+    ctaButton: 'Shop All Products',
+    ctaLink: '/shop',
+    // No team section until real people and photos are provided (an empty list hides it)
+    teamLabel: 'Meet the team',
+    teamTitle: 'The People Behind Vanta Dubai',
+    team: []
   },
   faq: {
     bannerTitle: 'Help Center',

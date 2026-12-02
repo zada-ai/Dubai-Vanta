@@ -366,43 +366,95 @@ try {
     error_log('[api.php] brand dupe fix notice: ' . $e->getMessage());
 }
 
-// One-time (task D10): replace the demo hero slides with three real products.
-// Only runs while the saved slides are still the template ones, so admin edits are never overwritten.
+// One-time (task D10): homepage hero = the SEO team's three category sliders
+// ("3 Slider Content and Keywords", 2 Dec 2026). Runs only while the saved slides are the
+// template ones or an earlier generated set, so slides edited in the admin are never overwritten.
 try {
-    $heroDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_hero_products_2026_12' LIMIT 1")->fetchColumn();
+    $heroDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_hero_seo_2026_12' LIMIT 1")->fetchColumn();
     if (!$heroDone) {
         $current = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'heroSlides' LIMIT 1")->fetchColumn();
-        $isDemo = $current === false || preg_match('/AeroSound|Vanta Chrono|Royal Oud|images\.unsplash\.com/i', (string)$current);
-        if ($isDemo) {
+        $replaceable = $current === false
+            || preg_match('/AeroSound|Vanta Chrono|Royal Oud|images\.unsplash\.com|IPL Laser Hair Removal Device|Haino Teko G9 Mini/i', (string)$current);
+        if ($replaceable) {
             $img = 'https://new.arabiadropship.com/public/assets/images/products';
             // Same content and gradient classes as src/data/heroSlides.js
             $slides = [
-                ['id' => 1, 'title' => 'IPL Laser Hair Removal Device', 'subtitle' => 'Beauty · At-home IPL',
-                 'description' => '999,999 flashes, 5 energy levels and a large LCD screen. For women and men, with Cash on Delivery across the UAE.',
-                 'image' => "$img/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg",
-                 'link' => '/product/ipl-laser-hair-removal-device-for-women-and-men', 'btnText' => 'Shop Now',
-                 'bgColor' => 'from-[#3B1530] via-[#B04A72] to-[#F0B3C6]', 'textColor' => 'text-white'],
-                ['id' => 2, 'title' => 'Haino Teko G9 Mini Smart Watch', 'subtitle' => 'Watches · Rose Gold Edition',
-                 'description' => 'Sleek rose gold design with fitness tracking for steps, distance and calories, and a long-lasting battery.',
-                 'image' => "$img/haino-teko-mini-g9-smart-watch-430-756.jpg",
-                 'link' => '/product/haino-teko-mini-g9-smart-watch', 'btnText' => 'Shop Now',
-                 'bgColor' => 'from-[#2A1A14] via-[#8A5A44] to-[#E3B48C]', 'textColor' => 'text-white'],
-                ['id' => 3, 'title' => '3-in-1 Magnetic Wireless Charger', 'subtitle' => 'Electronics · 15W fast charging',
-                 'description' => 'Charge your phone, smartwatch and earbuds at once on a magnetic, rotatable stand.',
-                 'image' => "$img/nn2_68d52d8745f94.jpg",
-                 'link' => '/product/new-generation-3-in-1-magnetic-pop-up-design-wireless-charger', 'btnText' => 'Shop Now',
+                ['id' => 1, 'title' => 'Smarter Tech for Everyday Living.', 'subtitle' => 'Electronics & Smart Gadgets',
+                 'description' => 'Explore online shopping in Dubai with Vanta Dubai. Discover smart gadgets, wireless audio and mobile accessories that keep you connected—from your morning commute to your evening entertainment.',
+                 'image' => "$img/nn2_68d52d8745f94.jpg", 'link' => '/category/electronics', 'btnText' => 'Shop Electronics',
                  'bgColor' => 'from-[#0B1E2D] via-[#13505B] to-[#2FA37A]', 'textColor' => 'text-white'],
+                ['id' => 2, 'title' => 'Your Daily Ritual. Your Personal Confidence.', 'subtitle' => 'Beauty, Grooming & Personal Care',
+                 'description' => 'Enjoy online shopping in Dubai with Vanta Dubai. Explore skincare, grooming essentials and beauty tools to bring more care to your routine, from morning preparation to evening self-care.',
+                 'image' => "$img/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg", 'link' => '/category/beauty', 'btnText' => 'Shop Health & Beauty',
+                 'bgColor' => 'from-[#3B1530] via-[#B04A72] to-[#F0B3C6]', 'textColor' => 'text-white'],
+                ['id' => 3, 'title' => 'Make Your Space Feel Like Home.', 'subtitle' => 'Home, Kitchen & Everyday Essentials',
+                 'description' => 'Enjoy online shopping in Dubai with Vanta Dubai. Discover kitchen accessories, home décor and practical storage solutions that bring comfort, order and your personal style to everyday living.',
+                 'image' => "$img/cloud-rain-humidifier-408-571.jpg", 'link' => '/category/home-decor', 'btnText' => 'Shop Home & Living',
+                 'bgColor' => 'from-[#2A1F17] via-[#6E5137] to-[#C8A97E]', 'textColor' => 'text-white'],
             ];
             if ($current !== false) {
-                $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('heroSlides', :v, 'hero_products_2026_12')")->execute([':v' => $current]);
+                $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('heroSlides', :v, 'hero_seo_2026_12')")->execute([':v' => $current]);
             }
             $pdo->prepare("INSERT INTO settings (`key`, `value`) VALUES ('heroSlides', :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)")
                 ->execute([':v' => json_encode($slides, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
         }
-        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_hero_products_2026_12', 'true')");
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_hero_seo_2026_12', 'true')");
     }
 } catch (Throwable $e) {
-    error_log('[api.php] hero products notice: ' . $e->getMessage());
+    error_log('[api.php] hero sliders notice: ' . $e->getMessage());
+}
+
+// One-time: homepage and About page SEO + About page content from the SEO team's sheets
+// ("3 Slider Content and Keywords" and "About Page Content and SEO", 2 Dec 2026).
+// The previous values are copied to settings_backup first.
+try {
+    $aboutDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_seo_home_about_2026_12' LIMIT 1")->fetchColumn();
+    if (!$aboutDone) {
+        $homeTitle = 'Online Shopping in Dubai | Vanta Dubai';
+        $homeDesc = 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.';
+        $aboutTitle = 'About Vanta Dubai Online Store | Our Story & Values';
+        $aboutDesc = 'Discover the Vanta Dubai online store for electronics, health and beauty, and home essentials. Learn about our story and approach to everyday living.';
+
+        // SEO settings
+        $seoRaw = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'seo' LIMIT 1")->fetchColumn();
+        $seo = $seoRaw !== false ? (json_decode((string)$seoRaw, true) ?: []) : [];
+        if ($seoRaw !== false) {
+            $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('seo', :v, 'seo_home_about_2026_12')")->execute([':v' => $seoRaw]);
+        }
+        $seo['metaTitle'] = $homeTitle;
+        $seo['metaDescription'] = $homeDesc;
+        $seo['ogTitle'] = $homeTitle;
+        $seo['ogDescription'] = $homeDesc;
+        if (!isset($seo['pages']) || !is_array($seo['pages'])) $seo['pages'] = [];
+        $seo['pages']['home'] = array_merge($seo['pages']['home'] ?? [], [
+            'name' => 'Home', 'path' => '/', 'metaTitle' => $homeTitle, 'metaDescription' => $homeDesc,
+            'ogTitle' => $homeTitle, 'ogDescription' => $homeDesc,
+            'metaKeywords' => 'online shopping in dubai, smart gadgets, wireless audio, mobile accessories, skincare, grooming essentials, beauty tools, personal care, kitchen accessories, home decor, storage solutions'
+        ]);
+        $seo['pages']['about'] = array_merge($seo['pages']['about'] ?? [], [
+            'name' => 'About Us', 'path' => '/about', 'metaTitle' => $aboutTitle, 'metaDescription' => $aboutDesc,
+            'ogTitle' => $aboutTitle, 'ogDescription' => $aboutDesc,
+            'metaKeywords' => 'vanta dubai online store, online shopping in dubai'
+        ]);
+        $pdo->prepare("INSERT INTO settings (`key`, `value`) VALUES ('seo', :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)")
+            ->execute([':v' => json_encode($seo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+
+        // About page content (Admin > Pages): replace the saved About copy, if any, with the new one.
+        // When nothing is saved the site already uses the same text from src/data/pageContentDefaults.js.
+        $pcRaw = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'pageContent' LIMIT 1")->fetchColumn();
+        if ($pcRaw !== false) {
+            $pc = json_decode((string)$pcRaw, true) ?: [];
+            if (isset($pc['about'])) {
+                $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('pageContent', :v, 'seo_home_about_2026_12')")->execute([':v' => $pcRaw]);
+                unset($pc['about']); // falls back to the new defaults shipped with the site
+                $pdo->prepare("UPDATE settings SET `value` = :v WHERE `key` = 'pageContent'")
+                    ->execute([':v' => json_encode($pc, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+            }
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_seo_home_about_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] home/about SEO notice: ' . $e->getMessage());
 }
 
 // One-time: the features bar still promised "Free Shipping on all orders over AED 150",
@@ -420,6 +472,22 @@ try {
     }
 } catch (Throwable $e) {
     error_log('[api.php] features delivery notice: ' . $e->getMessage());
+}
+
+// One-time (task D11): the current logo was ~100 KB for a 32px-high image; use a small copy.
+// The original file is left in place.
+try {
+    $logoDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_logo_small_2026_12' LIMIT 1")->fetchColumn();
+    if (!$logoDone) {
+        $logo = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'logoUrl' LIMIT 1")->fetchColumn();
+        if ($logo) {
+            $small = shrink_image_file(trim((string)$logo, '"'), 480, 160);
+            if ($small) save_settings($pdo, ['logoUrl' => $small]);
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_logo_small_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] logo shrink notice: ' . $e->getMessage());
 }
 
 // ---- Product slugs (task D5): readable URLs like /product/electronic-musical-boxing-machine ----
@@ -1073,6 +1141,16 @@ if ($method === 'GET' && preg_match('#^/api/products/?$#', $path)) {
                 'createdAt' => $r['created_at']
             ];
         }, $rows);
+        // ?lite=1 (storefront lists): no long descriptions and at most 3 images per product.
+        // Product pages and the admin load the full data.
+        if (!empty($_GET['lite'])) {
+            $products = array_map(function ($p) {
+                $p['description'] = '';
+                if (is_array($p['images'])) $p['images'] = array_slice(array_values($p['images']), 0, 3);
+                $p['lite'] = true;
+                return $p;
+            }, $products);
+        }
         echo json_encode(['success' => true, 'count' => count($products), 'products' => $products]);
         exit;
     } catch (Exception $e) {
@@ -1191,8 +1269,8 @@ if ($method === 'POST' && (preg_match('#^/api/products/([^/]+)/reviews/?$#', $pa
 if ($method === 'GET' && preg_match('#^/api/products/([^/]+)$#', $path, $matches)) {
     $prodId = urldecode($matches[1]);
     try {
-        $stmt = $pdo->prepare('SELECT * FROM products WHERE id = :id OR sku = :sku LIMIT 1');
-        $stmt->execute([':id' => $prodId, ':sku' => $prodId]);
+        $stmt = $pdo->prepare('SELECT * FROM products WHERE id = :id OR sku = :sku OR slug = :slug LIMIT 1');
+        $stmt->execute([':id' => $prodId, ':sku' => $prodId, ':slug' => $prodId]);
         $r = $stmt->fetch();
         if ($r) {
             $images = [];
@@ -1614,6 +1692,33 @@ function store_uploaded_image($file, $prefix) {
     return '/storage/uploads/' . $filename;
 }
 
+// Shrink a raster image to fit within max width/height and save it as WebP next to the original.
+// Returns the new public URL, or null when GD is missing, the file is an SVG or already small.
+function shrink_image_file($publicUrl, $maxW, $maxH) {
+    if (!function_exists('imagecreatefromstring') || !function_exists('imagewebp')) return null;
+    if (!preg_match('#^/storage/(uploads/)?([A-Za-z0-9._-]+)$#', (string)$publicUrl, $m)) return null;
+    $src = __DIR__ . '/storage/' . $m[1] . $m[2];
+    if (!is_file($src) || preg_match('/\.svg$/i', $src)) return null;
+    $info = @getimagesize($src);
+    if (!$info || ($info[0] <= $maxW && $info[1] <= $maxH && filesize($src) < 40 * 1024)) return null;
+    $img = @imagecreatefromstring(file_get_contents($src));
+    if (!$img) return null;
+    $scale = min(1, $maxW / $info[0], $maxH / $info[1]);
+    $w = max(1, (int)round($info[0] * $scale));
+    $h = max(1, (int)round($info[1] * $scale));
+    $out = imagecreatetruecolor($w, $h);
+    imagealphablending($out, false);
+    imagesavealpha($out, true);
+    imagecopyresampled($out, $img, 0, 0, 0, 0, $w, $h, $info[0], $info[1]);
+    $name = 'logo-' . time() . '-' . bin2hex(random_bytes(3)) . '-small.webp';
+    $dir = __DIR__ . '/storage/uploads';
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    $ok = imagewebp($out, $dir . '/' . $name, 85);
+    imagedestroy($img);
+    imagedestroy($out);
+    return $ok ? '/storage/uploads/' . $name : null;
+}
+
 // 4.1. POST /api/settings (admin: save store settings - hero, SEO, features, store name...)
 if ($method === 'POST' && preg_match('#^/api/settings/?$#', $path)) {
     $authUser = current_user($pdo);
@@ -1636,6 +1741,8 @@ if ($method === 'POST' && preg_match('#^/api/settings/?$#', $path)) {
 if ($method === 'POST' && preg_match('#^/api/settings/logo/?$#', $path)) {
     if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
     $logoUrl = store_uploaded_image($_FILES['logo'] ?? null, 'logo');
+    // The header shows the logo 32px high: keep a small copy instead of a large photo
+    $logoUrl = shrink_image_file($logoUrl, 480, 160) ?: $logoUrl;
     try {
         save_settings($pdo, ['logoUrl' => $logoUrl]);
         echo json_encode(['success' => true, 'logoUrl' => $logoUrl, 'message' => 'Logo saved.']);

@@ -1,40 +1,45 @@
-// Homepage hero slides (task D10): three real products, each on a background that matches it.
-// Text comes from the products' own descriptions; prices are left out because they change.
-// The gradient classes must stay written out here so Tailwind generates them.
+// Homepage hero slides (task D10). Copy from the SEO team's "3 Slider Content and Keywords"
+// sheet (2 Dec 2026); each slide links to its category and shows a real product from it on a
+// background that matches that product. The gradient classes must stay written out here so
+// Tailwind generates them. The button arrow is drawn by the Hero component, so the button
+// text has no "→".
 const IMG = 'https://new.arabiadropship.com/public/assets/images/products';
 
 export const productHeroSlides = [
   {
     id: 1,
-    title: 'IPL Laser Hair Removal Device',
-    subtitle: 'Beauty · At-home IPL',
-    description: '999,999 flashes, 5 energy levels and a large LCD screen. For women and men, with Cash on Delivery across the UAE.',
-    image: `${IMG}/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg`,
-    link: '/product/ipl-laser-hair-removal-device-for-women-and-men',
-    btnText: 'Shop Now',
-    bgColor: 'from-[#3B1530] via-[#B04A72] to-[#F0B3C6]',
+    title: 'Smarter Tech for Everyday Living.',
+    subtitle: 'Electronics & Smart Gadgets',
+    description:
+      'Explore online shopping in Dubai with Vanta Dubai. Discover smart gadgets, wireless audio and mobile accessories that keep you connected—from your morning commute to your evening entertainment.',
+    image: `${IMG}/nn2_68d52d8745f94.jpg`,
+    link: '/category/electronics',
+    btnText: 'Shop Electronics',
+    bgColor: 'from-[#0B1E2D] via-[#13505B] to-[#2FA37A]',
     textColor: 'text-white'
   },
   {
     id: 2,
-    title: 'Haino Teko G9 Mini Smart Watch',
-    subtitle: 'Watches · Rose Gold Edition',
-    description: 'Sleek rose gold design with fitness tracking for steps, distance and calories, and a long-lasting battery.',
-    image: `${IMG}/haino-teko-mini-g9-smart-watch-430-756.jpg`,
-    link: '/product/haino-teko-mini-g9-smart-watch',
-    btnText: 'Shop Now',
-    bgColor: 'from-[#2A1A14] via-[#8A5A44] to-[#E3B48C]',
+    title: 'Your Daily Ritual. Your Personal Confidence.',
+    subtitle: 'Beauty, Grooming & Personal Care',
+    description:
+      'Enjoy online shopping in Dubai with Vanta Dubai. Explore skincare, grooming essentials and beauty tools to bring more care to your routine, from morning preparation to evening self-care.',
+    image: `${IMG}/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg`,
+    link: '/category/beauty',
+    btnText: 'Shop Health & Beauty',
+    bgColor: 'from-[#3B1530] via-[#B04A72] to-[#F0B3C6]',
     textColor: 'text-white'
   },
   {
     id: 3,
-    title: '3-in-1 Magnetic Wireless Charger',
-    subtitle: 'Electronics · 15W fast charging',
-    description: 'Charge your phone, smartwatch and earbuds at once on a magnetic, rotatable stand.',
-    image: `${IMG}/nn2_68d52d8745f94.jpg`,
-    link: '/product/new-generation-3-in-1-magnetic-pop-up-design-wireless-charger',
-    btnText: 'Shop Now',
-    bgColor: 'from-[#0B1E2D] via-[#13505B] to-[#2FA37A]',
+    title: 'Make Your Space Feel Like Home.',
+    subtitle: 'Home, Kitchen & Everyday Essentials',
+    description:
+      'Enjoy online shopping in Dubai with Vanta Dubai. Discover kitchen accessories, home décor and practical storage solutions that bring comfort, order and your personal style to everyday living.',
+    image: `${IMG}/cloud-rain-humidifier-408-571.jpg`,
+    link: '/category/home-decor',
+    btnText: 'Shop Home & Living',
+    bgColor: 'from-[#2A1F17] via-[#6E5137] to-[#C8A97E]',
     textColor: 'text-white'
   }
 ];

@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { loadGoogleIdentity } from '../utils/googleIdentity';
 import { RiUser3Line, RiMailLine, RiLockPasswordLine, RiPhoneLine, RiGoogleFill } from 'react-icons/ri';
 
 const Register = () => {
+  // Google sign-in script loads only on this page (see utils/googleIdentity.js)
+  useEffect(() => {
+    loadGoogleIdentity();
+  }, []);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectUrl = searchParams.get('redirect') || '/';

@@ -758,20 +758,49 @@ app.delete('/api/auth/users/:id', requireSuper, async (req, res) => {
 // ==========================================
 // Products API (Lightweight Database Table with In-Memory Caching)
 // ==========================================
+// ?lite=1 (storefront lists): no long descriptions and at most 3 images per product
+const liteIfAsked = (req, payload) => {
+  if (!req.query.lite) return payload;
+  return {
+    ...payload,
+    products: payload.products.map((p) => ({
+      ...p,
+      description: '',
+      images: Array.isArray(p.images) ? p.images.slice(0, 3) : p.images,
+      lite: true
+    }))
+  };
+};
+
+// One product with full details, by id, slug or SKU
+app.get('/api/products/:id', async (req, res, next) => {
+  if (req.params.id === 'charges') return next();
+  try {
+    const key = String(req.params.id).toLowerCase();
+    const product = (await getAllProducts()).find(
+      (p) => String(p.id).toLowerCase() === key || (p.slug && p.slug.toLowerCase() === key) || (p.sku && p.sku.toLowerCase() === key)
+    );
+    if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    res.json({ success: true, product });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 app.get('/api/products', async (req, res) => {
   try {
     const cached = cache.get('products');
     if (cached) {
       res.setHeader('X-Cache', 'HIT');
       res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=60');
-      return res.json(cached);
+      return res.json(liteIfAsked(req, cached));
     }
     const products = await getAllProducts();
     const payload = { success: true, count: products.length, products };
     cache.set('products', payload, 120); // 2 mins TTL
     res.setHeader('X-Cache', 'MISS');
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=60');
-    res.json(payload);
+    res.json(liteIfAsked(req, payload));
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

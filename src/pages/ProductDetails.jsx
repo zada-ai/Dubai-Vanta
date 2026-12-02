@@ -32,9 +32,30 @@ const ProductDetails = () => {
 
   // Find current product: readable slug (task D5), UUID or SKU
   const key = decodeURIComponent(String(id || '')).toLowerCase();
-  const product = products.find(
+  const listed = products.find(
     (p) => (p.slug && p.slug.toLowerCase() === key) || String(p.id).toLowerCase() === key || (p.sku && p.sku.toLowerCase() === key)
   );
+
+  // The shop loads a light product list (no long descriptions, few images) for speed.
+  // On the product page, load this product's full details.
+  const [fullDetails, setFullDetails] = useState(null);
+  useEffect(() => {
+    if (!listed || !listed.lite) return undefined;
+    let cancelled = false;
+    fetch(`/api/products/${encodeURIComponent(listed.slug || listed.id)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data?.success && data.product) setFullDetails(data.product);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [listed?.id, listed?.lite]);
+  const product =
+    listed && fullDetails && String(fullDetails.id) === String(listed.id)
+      ? { ...listed, ...fullDetails, lite: false }
+      : listed;
 
   // Reached by ID or SKU but the product has a slug: show the slug URL (the server also 301s old ID links)
   if (product && product.slug && product.slug.toLowerCase() !== key) {

@@ -1,0 +1,1 @@
+var e=null,t=()=>typeof window>`u`?Promise.resolve(null):window.google?.accounts?.oauth2?Promise.resolve(window.google):e||(e=new Promise(t=>{let n=document.createElement(`script`);n.src=`https://accounts.google.com/gsi/client`,n.async=!0,n.defer=!0,n.onload=()=>t(window.google||null),n.onerror=()=>{e=null,t(null)},document.head.appendChild(n)}),e);export{t};

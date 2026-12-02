@@ -97,6 +97,7 @@ const Admin = () => {
     deleteProduct, 
     clearAllProducts,
     toggleProductBadge,
+    fetchProductsFromApi,
     setProductCharge,
     setAllProductsCharge,
     uploadProductImage,
@@ -276,6 +277,8 @@ const Admin = () => {
     if (!user || isSeoUser) return;
     fetchContactMessages();
     fetchAdminReviews();
+    // The storefront keeps a light product list; the admin needs full descriptions to edit
+    fetchProductsFromApi?.();
   }, [user?.id]);
   const [productSearch, setProductSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState('All');
@@ -1142,7 +1145,8 @@ const Admin = () => {
       stock: parseInt(editingProduct.stock) >= 0 ? parseInt(editingProduct.stock) : 0,
       colors: Array.isArray(editingProduct.colors) ? editingProduct.colors : ['#000000', '#FFFFFF'],
       colorImages: cleanColorImages,
-      description: editingProduct.description || '',
+      // Never send a description from the light list (it is empty there); keep the saved one
+      description: editingProduct.lite ? undefined : editingProduct.description || '',
       image: mergedImages[0] || '',
       images: mergedImages,
       isFeatured: !!editingProduct.isFeatured,

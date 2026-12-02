@@ -49,14 +49,15 @@ export const defaultPromoBanner = {
   isVisible: true
 };
 
+// Homepage and About meta from the SEO team's sheets (2 Dec 2026)
 export const defaultSeoSettings = {
-  metaTitle: 'Vanta Dubai - Handcrafted Luxury & Modern Essentials',
-  metaDescription: 'Discover handcrafted luxury and modern essentials. Experience pure acoustic bliss, designer furniture, and timeless apparel.',
+  metaTitle: 'Online Shopping in Dubai | Vanta Dubai',
+  metaDescription: 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.',
   metaKeywords: 'online shopping dubai, cash on delivery uae, electronics, home living, beauty, vanta dubai',
   siteUrl: DEFAULT_SITE_ORIGIN,
   canonicalUrl: DEFAULT_SITE_ORIGIN,
-  ogTitle: 'Vanta Dubai - Handcrafted Luxury & Modern Essentials',
-  ogDescription: 'Discover handcrafted luxury and modern essentials. Experience pure acoustic bliss, designer furniture, and timeless apparel.',
+  ogTitle: 'Online Shopping in Dubai | Vanta Dubai',
+  ogDescription: 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.',
   ogImageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80',
   ogImageAlt: 'Vanta Dubai Luxury Essentials Collection',
   twitterCard: 'summary_large_image',
@@ -72,12 +73,12 @@ export const defaultSeoSettings = {
     home: {
       name: 'Home',
       path: '/',
-      metaTitle: 'Vanta Dubai - Handcrafted Luxury & Modern Essentials | Dubai, UAE',
-      metaDescription: 'Shop premium acoustic headphones, handcrafted furniture, and luxury essentials in Dubai with fast UAE delivery.',
-      metaKeywords: 'online shopping dubai, vanta dubai, cash on delivery uae, electronics dubai, lifestyle uae',
+      metaTitle: 'Online Shopping in Dubai | Vanta Dubai',
+      metaDescription: 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.',
+      metaKeywords: 'online shopping in dubai, smart gadgets, wireless audio, mobile accessories, skincare, grooming essentials, beauty tools, personal care, kitchen accessories, home decor, storage solutions',
       canonicalUrl: DEFAULT_SITE_ORIGIN + '/',
-      ogTitle: 'Vanta Dubai - Handcrafted Luxury & Modern Essentials',
-      ogDescription: 'Shop premium acoustic headphones, handcrafted furniture, and luxury essentials in Dubai with fast UAE delivery.',
+      ogTitle: 'Online Shopping in Dubai | Vanta Dubai',
+      ogDescription: 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.',
       ogImageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80'
     },
     shop: {
@@ -94,12 +95,12 @@ export const defaultSeoSettings = {
     about: {
       name: 'About Us',
       path: '/about',
-      metaTitle: 'About Vanta Dubai - Craftsmanship & Design Philosophy | Dubai',
-      metaDescription: 'Learn about our heritage in Dubai, commitment to acoustic excellence, sustainable materials, and uncompromising luxury design.',
-      metaKeywords: 'about vanta dubai, dubai online store, uae ecommerce',
+      metaTitle: 'About Vanta Dubai Online Store | Our Story & Values',
+      metaDescription: 'Discover the Vanta Dubai online store for electronics, health and beauty, and home essentials. Learn about our story and approach to everyday living.',
+      metaKeywords: 'vanta dubai online store, online shopping in dubai',
       canonicalUrl: DEFAULT_SITE_ORIGIN + '/about',
-      ogTitle: 'About Vanta Dubai | Dubai Luxury Heritage',
-      ogDescription: 'Learn about our heritage in Dubai, acoustic excellence, and uncompromising luxury design.',
+      ogTitle: 'About Vanta Dubai Online Store | Our Story & Values',
+      ogDescription: 'Discover the Vanta Dubai online store for electronics, health and beauty, and home essentials. Learn about our story and approach to everyday living.',
       ogImageUrl: 'https://images.unsplash.com/photo-1524758631624-e2822e304c36?w=1200&auto=format&fit=crop&q=80'
     },
     contact: {
@@ -904,8 +905,8 @@ export const AppProvider = ({ children }) => {
       })
       .catch(() => {});
 
-    // Fetch products directly from MySQL database (with storage paths)
-    fetch('/api/products')
+    // Fetch products (light list: no long descriptions; product pages and the admin load full data)
+    fetch(window.location.pathname.startsWith('/admin') ? '/api/products' : '/api/products?lite=1')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.products) && data.products.length > 0) {

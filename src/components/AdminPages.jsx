@@ -180,7 +180,10 @@ const AdminPages = ({ pageContent, savePageContent, contactInfo, updateContactIn
       <section className={cardClass}>
         <h3 className="text-base font-black text-slate-900 dark:text-white">Top banner</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field label="Title" value={draft.bannerTitle} onChange={(v) => set('bannerTitle', v)} />
+          {page === 'about' && (
+            <Field label="Small label above the title" value={draft.bannerLabel} onChange={(v) => set('bannerLabel', v)} />
+          )}
+          <Field label="Title (H1)" value={draft.bannerTitle} onChange={(v) => set('bannerTitle', v)} />
           <Field label="Subtitle" value={draft.bannerSubtitle} onChange={(v) => set('bannerSubtitle', v)} />
         </div>
         <ImageField label="Banner image" value={draft.bannerImage} onChange={(v) => set('bannerImage', v)} {...imageProps} />
@@ -200,6 +203,32 @@ const AdminPages = ({ pageContent, savePageContent, contactInfo, updateContactIn
 
           <section className={cardClass}>
             <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">Collections</h3>
+              <button type="button" onClick={() => set('collections', [...(draft.collections || []), { title: '', text: '', link: '' }])} className="flex items-center gap-1 text-xs font-bold text-primary-600 dark:text-primary-400 cursor-pointer">
+                <RiAddLine className="w-4 h-4" /> Add collection
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="Small label" value={draft.collectionsLabel} onChange={(v) => set('collectionsLabel', v)} />
+              <Field label="Heading" value={draft.collectionsTitle} onChange={(v) => set('collectionsTitle', v)} />
+            </div>
+            {(draft.collections || []).map((item, i) => (
+              <div key={i} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-400">Collection {i + 1}</span>
+                  <ListControls index={i} length={draft.collections.length} onMove={moveListItem('collections')} onRemove={removeListItem('collections', 'collection')} removeLabel="Remove collection" />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label="Heading" value={item.title} onChange={(val) => setListItem('collections', i, 'title', val)} />
+                  <Field label="Link (e.g. /category/electronics)" value={item.link} onChange={(val) => setListItem('collections', i, 'link', val)} />
+                </div>
+                <Field label="Text" value={item.text} onChange={(val) => setListItem('collections', i, 'text', val)} textarea />
+              </div>
+            ))}
+          </section>
+
+          <section className={cardClass}>
+            <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-slate-900 dark:text-white">Mission & values</h3>
               <button type="button" onClick={() => set('values', [...(draft.values || []), { title: '', text: '' }])} className="flex items-center gap-1 text-xs font-bold text-primary-600 dark:text-primary-400 cursor-pointer">
                 <RiAddLine className="w-4 h-4" /> Add value
@@ -209,6 +238,7 @@ const AdminPages = ({ pageContent, savePageContent, contactInfo, updateContactIn
               <Field label="Small label" value={draft.valuesLabel} onChange={(v) => set('valuesLabel', v)} />
               <Field label="Heading" value={draft.valuesTitle} onChange={(v) => set('valuesTitle', v)} />
             </div>
+            <Field label="Mission" value={draft.mission} onChange={(v) => set('mission', v)} textarea rows={3} />
             {(draft.values || []).map((v, i) => (
               <div key={i} className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
@@ -247,6 +277,16 @@ const AdminPages = ({ pageContent, savePageContent, contactInfo, updateContactIn
                 <Field label="Short bio" value={m.bio} onChange={(val) => setListItem('team', i, 'bio', val)} textarea />
               </div>
             ))}
+          </section>
+
+          <section className={cardClass}>
+            <h3 className="text-base font-black text-slate-900 dark:text-white">Closing call to action</h3>
+            <Field label="Heading" value={draft.ctaTitle} onChange={(v) => set('ctaTitle', v)} />
+            <Field label="Text" value={draft.ctaText} onChange={(v) => set('ctaText', v)} textarea rows={2} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field label="Button text" value={draft.ctaButton} onChange={(v) => set('ctaButton', v)} />
+              <Field label="Button link" value={draft.ctaLink} onChange={(v) => set('ctaLink', v)} />
+            </div>
           </section>
         </>
       )}
