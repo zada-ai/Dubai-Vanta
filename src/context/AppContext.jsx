@@ -686,6 +686,17 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem('announcementTicker', JSON.stringify(announcementTicker));
   }, [announcementTicker]);
 
+  // Contact Info State (Manageable via Super Admin). Declared before the schema effect, which reads it.
+  const defaultContactInfo = {
+    // Real values come from Admin > Pages > Contact (saved on the server). Never invent them.
+    supportEmail: '',
+    phoneHotline: '',
+    officeAddress: 'Dubai, United Arab Emirates',
+    operationHours: ''
+  };
+
+  const [contactInfo, setContactInfo] = useState(defaultContactInfo);
+
   // Dynamic DOM Meta Tag & Schema Graph Sync
   useEffect(() => {
     if (!seoSettings) return;
@@ -1069,16 +1080,6 @@ export const AppProvider = ({ children }) => {
     triggerToast('Category updated successfully!', 'success');
   };
 
-  // Contact Info State (Manageable via Super Admin)
-  const defaultContactInfo = {
-    // Real values come from Admin > Pages > Contact (saved on the server). Never invent them.
-    supportEmail: '',
-    phoneHotline: '',
-    officeAddress: 'Dubai, United Arab Emirates',
-    operationHours: ''
-  };
-
-  const [contactInfo, setContactInfo] = useState(defaultContactInfo);
 
   // Saved on the server so every visitor sees it (not only this browser)
   const updateContactInfo = async (newInfo) => {
