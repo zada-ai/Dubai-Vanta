@@ -64,31 +64,35 @@ const Contact = () => {
             <h3 className="text-base font-bold text-slate-900 dark:text-white">Get in Touch</h3>
             
             <div className="flex flex-col gap-5 text-sm font-semibold text-slate-650 dark:text-slate-400">
-              {/* Email */}
+              {/* Email (hidden until the owner sets a real address) */}
+              {contactInfo?.supportEmail && (
               <div className="flex items-start gap-3.5">
                 <div className="p-2.5 rounded-xl bg-primary-50 dark:bg-primary-950/20 text-primary-650 shrink-0">
                   <RiMailLine className="w-5 h-5" />
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] uppercase font-bold text-slate-400">Customer Support</span>
-                  <a href={`mailto:${contactInfo?.supportEmail || 'support@aerostore.com'}`} className="text-slate-800 dark:text-slate-200 mt-0.5 hover:text-primary-600 transition">
-                    {contactInfo?.supportEmail || 'support@aerostore.com'}
+                  <a href={`mailto:${contactInfo.supportEmail}`} className="text-slate-800 dark:text-slate-200 mt-0.5 hover:text-primary-600 transition">
+                    {contactInfo.supportEmail}
                   </a>
                 </div>
               </div>
+              )}
 
-              {/* Phone */}
+              {/* Phone (hidden until the owner sets a real number) */}
+              {contactInfo?.phoneHotline && (
               <div className="flex items-start gap-3.5">
                 <div className="p-2.5 rounded-xl bg-primary-50 dark:bg-primary-950/20 text-primary-655 shrink-0">
                   <RiPhoneLine className="w-5 h-5" />
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] uppercase font-bold text-slate-400">Phone Hotline</span>
-                  <a href={`tel:${contactInfo?.phoneHotline || '+971 4 123 4567'}`} className="text-slate-800 dark:text-slate-200 mt-0.5 hover:text-primary-600 transition">
-                    {contactInfo?.phoneHotline || '+971 4 123 4567'}
+                  <a href={`tel:${contactInfo.phoneHotline.replace(/s+/g, '')}`} className="text-slate-800 dark:text-slate-200 mt-0.5 hover:text-primary-600 transition">
+                    {contactInfo.phoneHotline}
                   </a>
                 </div>
               </div>
+              )}
 
               {/* Address */}
               <div className="flex items-start gap-3.5">

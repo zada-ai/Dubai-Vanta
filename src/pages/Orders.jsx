@@ -22,7 +22,9 @@ import {
 } from 'react-icons/ri';
 
 const Orders = () => {
-  const { orders = [], user, fetchOrdersFromApi, triggerToast } = useApp();
+  const { orders = [], user, fetchOrdersFromApi, triggerToast, contactInfo, storeName } = useApp();
+  // Invoice contact line: only real details from Admin > Pages > Contact
+  const invoiceContact = [contactInfo?.supportEmail, contactInfo?.phoneHotline].filter(Boolean).join(' • ');
   const [searchParams, setSearchParams] = useSearchParams();
   const queryOrderId = (searchParams.get('orderId') || searchParams.get('id') || searchParams.get('search') || '').trim();
 
@@ -166,9 +168,9 @@ const Orders = () => {
       <body>
         <div class="header">
           <div>
-            <div class="brand">AERO<span>STORE</span></div>
+            <div class="brand">${(storeName && !/aerostore/i.test(storeName) ? storeName : "VANTA DUBAI").toUpperCase()}</div>
             <div style="font-size: 12px; color: #64748b; margin-top: 4px;">Premium Lifestyle & Luxury Goods • Dubai, UAE</div>
-            <div style="font-size: 12px; color: #64748b;">support@aerostore.com • +971 4 123 4567</div>
+            ${invoiceContact ? `<div style="font-size: 12px; color: #64748b;">${invoiceContact}</div>` : ""}
           </div>
           <div class="invoice-tag">
             Invoice
@@ -238,7 +240,7 @@ const Orders = () => {
         </div>
 
         <div class="footer">
-          Thank you for shopping with Vanta Dubai! For inquiries or support, please email support@aerostore.com.<br/>
+          Thank you for shopping with Vanta Dubai!${contactInfo?.supportEmail ? ` For inquiries or support, please email ${contactInfo.supportEmail}.` : ""}<br/>
           This is an official computer-generated receipt.
         </div>
 

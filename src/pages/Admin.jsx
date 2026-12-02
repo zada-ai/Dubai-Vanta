@@ -2993,7 +2993,7 @@ const Admin = () => {
                         A
                       </span>
                       <span className="text-xs text-slate-700 dark:text-slate-300 font-medium">
-                        {pageSeoForm.canonicalUrl || `https://aerostore.com${activeSeoPage === 'home' ? '/' : '/' + activeSeoPage}`}
+                        {pageSeoForm.canonicalUrl || `https://vantadubai.com${activeSeoPage === 'home' ? '/' : '/' + activeSeoPage}`}
                       </span>
                     </div>
                     <h4 className="text-base sm:text-lg font-normal text-[#1a0dab] dark:text-[#8ab4f8] hover:underline cursor-pointer leading-snug line-clamp-1">
@@ -3144,7 +3144,7 @@ const Admin = () => {
                         type="url"
                         value={pageSeoForm.canonicalUrl || ''}
                         onChange={(e) => setPageSeoForm({ ...pageSeoForm, canonicalUrl: e.target.value })}
-                        placeholder="https://aerostore.com/shop"
+                        placeholder="https://vantadubai.com/shop"
                         className="w-full px-4 py-2.5 text-xs font-mono rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-500"
                       />
                     </div>
@@ -3298,7 +3298,7 @@ const Admin = () => {
                       type="email"
                       value={globalSeoForm.schemaEmail || ''}
                       onChange={(e) => setGlobalSeoForm({ ...globalSeoForm, schemaEmail: e.target.value })}
-                      placeholder="support@aerostore.com"
+                      placeholder="support@vantadubai.com"
                       className="w-full px-4 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-500"
                     />
                   </div>
@@ -3362,27 +3362,27 @@ const Admin = () => {
 {`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://aerostore.com/</loc>
+    <loc>https://vantadubai.com/</loc>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://aerostore.com/shop</loc>
+    <loc>https://vantadubai.com/shop</loc>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://aerostore.com/about</loc>
+    <loc>https://vantadubai.com/about</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://aerostore.com/contact</loc>
+    <loc>https://vantadubai.com/contact</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://aerostore.com/faq</loc>
+    <loc>https://vantadubai.com/faq</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
@@ -4455,7 +4455,7 @@ const Admin = () => {
                   type="email"
                   value={editingContactInfo.supportEmail}
                   onChange={(e) => setEditingContactInfo({ ...editingContactInfo, supportEmail: e.target.value })}
-                  placeholder="support@aerostore.com"
+                  placeholder="support@vantadubai.com"
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
                 />
               </div>

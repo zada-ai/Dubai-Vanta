@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import ToastContainer from '../components/Toast';
+import { canonicalFor } from '../utils/siteUrl';
 import OrderChatbot from '../components/OrderChatbot';
 
 const setMetaTag = (attr, key, val) => {
@@ -37,7 +38,6 @@ const MainLayout = () => {
     else if (path === '/faq') pageKey = 'faq';
 
     const pageSeo = (pageKey && seoSettings?.pages?.[pageKey]) || null;
-    const siteUrl = seoSettings?.siteUrl || 'https://aerostore.com';
 
     // 1. Meta Title
     const activeTitle = pageSeo?.metaTitle || (
@@ -64,7 +64,8 @@ const MainLayout = () => {
     setMetaTag('name', 'keywords', activeKeywords);
 
     // 4. Canonical URL
-    const activeCanonical = pageSeo?.canonicalUrl || `${siteUrl}${path}`;
+    // Self-referencing, non-www canonical for every page (stored template canonicals pointed at aerostore.com)
+    const activeCanonical = canonicalFor(seoSettings, path);
     let canonicalTag = document.querySelector('link[rel="canonical"]');
     if (!canonicalTag) {
       canonicalTag = document.createElement('link');

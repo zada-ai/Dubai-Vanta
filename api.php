@@ -348,6 +348,50 @@ function build_status_email_html($orderId, $customerName, $items, $total, $statu
         . '<p style="margin:4px 0 0 0;">Need help? WhatsApp us or reply to this email.</p></div></div></body></html>';
 }
 
+// One-time brand cleanup (Dec 2026, task D1): the settings still carried the AeroStore template.
+// - store name, SEO titles, canonicals and schema move to Vanta Dubai / vantadubai.com
+// - the template email and phone are blanked (no invented contact details; the owner fills real ones)
+// - hero links to /product/1 (does not exist) point to /shop until a real product is chosen
+// - the 16 demo products kept in settings are removed (the storefront reads the products table)
+// The original rows are copied to settings_backup first.
+try {
+    $brandDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_brand_2026_12' LIMIT 1")->fetchColumn();
+    if (!$brandDone) {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS settings_backup (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          `key` VARCHAR(191) NOT NULL,
+          `value` LONGTEXT,
+          reason VARCHAR(100) NOT NULL,
+          backed_up_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $rows = $pdo->query("SELECT `key`, `value` FROM settings WHERE `key` IN ('storeName', 'seo', 'heroSlides', 'products', 'contactInfo', 'promoBanner')")->fetchAll();
+        $backup = $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES (:k, :v, 'brand_cleanup_2026_12')");
+        $update = $pdo->prepare("UPDATE settings SET `value` = :v WHERE `key` = :k");
+        $pdo->beginTransaction();
+        foreach ($rows as $row) {
+            $backup->execute([':k' => $row['key'], ':v' => $row['value']]);
+            if ($row['key'] === 'products') {
+                $pdo->prepare("DELETE FROM settings WHERE `key` = 'products'")->execute();
+                continue;
+            }
+            $v = (string)$row['value'];
+            // Contact details from the template: blank them rather than guess real ones
+            $v = str_replace(['support@aerostore.com', 'admin@aerostore.com', '+971 4 123 4567', '+971 4 999 0000'], '', $v);
+            $v = str_ireplace(['https://www.aerostore.com', 'https://aerostore.com', 'http://aerostore.com', 'www.aerostore.com', 'aerostore.com'], ['https://vantadubai.com', 'https://vantadubai.com', 'https://vantadubai.com', 'vantadubai.com', 'vantadubai.com'], $v);
+            $v = str_replace(['AEROSTORE', 'AeroStore', 'Aerostore', 'aerostore', 'aero store'], ['VANTA DUBAI', 'Vanta Dubai', 'Vanta Dubai', 'vanta dubai', 'vanta dubai'], $v);
+            $v = str_replace(['"/product/1"', '\/product\/1"'], ['"/shop"', '\/shop"'], $v);
+            if ($row['key'] === 'storeName') $v = 'Vanta Dubai';
+            if ($v !== $row['value']) $update->execute([':k' => $row['key'], ':v' => $v]);
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_brand_2026_12', 'true')");
+        $pdo->commit();
+        @unlink(__DIR__ . '/storage/cache/sitemap.xml');
+    }
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    error_log('[api.php] brand cleanup notice: ' . $e->getMessage());
+}
+
 // ---- JWT signing secrets ----
 // Taken from .env. If .env has none, a random secret is generated once and kept in the
 // database. Never fall back to a fixed string: this file is public, so anyone could
@@ -721,8 +765,63 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 header('Content-Type: application/json; charset=utf-8');
 
+// GET /sitemap.xml (rewritten here by .htaccess): every public page, category, product and blog post.
+// Links use the bare domain (www is 301-redirected) and the URL formats the site uses today.
+if ($method === 'GET' && $path === '/sitemap.xml') {
+    $origin = 'https://vantadubai.com';
+    $cacheFile = __DIR__ . '/storage/cache/sitemap.xml';
+    header('Content-Type: application/xml; charset=utf-8');
+    header('Cache-Control: public, max-age=3600');
+    header('X-Robots-Tag: noindex');
+    if (is_readable($cacheFile) && filemtime($cacheFile) > time() - 3600) {
+        readfile($cacheFile);
+        exit;
+    }
+    try {
+        $x = function ($v) { return htmlspecialchars((string)$v, ENT_XML1 | ENT_QUOTES, 'UTF-8'); };
+        $day = function ($v) { $t = $v ? strtotime((string)$v) : false; return date('Y-m-d', $t ?: time()); };
+        $urls = [];
+        $add = function ($loc, $lastmod, $changefreq, $priority) use (&$urls, $x, $origin) {
+            $urls[] = "  <url>\n    <loc>" . $x($origin . $loc) . "</loc>\n    <lastmod>{$lastmod}</lastmod>\n"
+                . "    <changefreq>{$changefreq}</changefreq>\n    <priority>{$priority}</priority>\n  </url>";
+        };
+        $today = date('Y-m-d');
+        foreach ([['/', 'daily', '1.0'], ['/shop', 'daily', '0.9'], ['/blogs', 'weekly', '0.6'],
+                  ['/about', 'monthly', '0.5'], ['/contact', 'monthly', '0.5'], ['/faq', 'monthly', '0.5']] as $p) {
+            $add($p[0], $today, $p[1], $p[2]);
+        }
+        foreach ($pdo->query('SELECT id, created_at FROM categories ORDER BY name')->fetchAll() as $c) {
+            $add('/shop?category=' . rawurlencode($c['id']), $day($c['created_at'] ?? null), 'daily', '0.8');
+        }
+        foreach ($pdo->query('SELECT id, created_at FROM products ORDER BY created_at DESC')->fetchAll() as $p) {
+            $add('/product/' . rawurlencode($p['id']), $day($p['created_at'] ?? null), 'weekly', '0.7');
+        }
+        try {
+            foreach ($pdo->query('SELECT slug, id, updated_at, created_at FROM blogs WHERE is_published = 1')->fetchAll() as $b) {
+                $add('/blog/' . rawurlencode($b['slug'] ?: $b['id']), $day($b['updated_at'] ?? $b['created_at'] ?? null), 'monthly', '0.6');
+            }
+        } catch (Throwable $e) {}
+        $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            . "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+            . implode("\n", $urls) . "\n</urlset>\n";
+        if (!is_dir(dirname($cacheFile))) @mkdir(dirname($cacheFile), 0755, true);
+        @file_put_contents($cacheFile, $xml);
+        echo $xml;
+        exit;
+    } catch (Throwable $e) {
+        error_log('[api.php] sitemap failed: ' . $e->getMessage());
+        http_response_code(500);
+        echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error>Sitemap temporarily unavailable</error>\n";
+        exit;
+    }
+}
+
 // 0. GET/POST /api/admin-import-products (Runs update_products_new.sql)
 if (preg_match('#^/api/admin-import-products/?$#', $path)) {
+    // Re-imports products from an SQL file and can overwrite edited product data:
+    // admin only, and never on a plain GET (a crawler or a shared link must not trigger it)
+    if ($method !== 'POST') deny(405, 'Use POST.');
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
     try {
         $sqlFile = __DIR__ . '/update_products_new.sql';
         if (!file_exists($sqlFile)) {

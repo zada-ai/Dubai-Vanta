@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { coupons, products, categories as defaultCategories, testimonials as defaultTestimonials } from '../data/mockData';
 import { getProductRatingSummary } from '../utils/reviewsGenerator';
 import { mergePageContent } from '../data/pageContentDefaults';
+import { getSiteOrigin, DEFAULT_SITE_ORIGIN } from '../utils/siteUrl';
 
 const AppContext = createContext();
 
@@ -83,9 +84,9 @@ export const defaultPromoBanner = {
 export const defaultSeoSettings = {
   metaTitle: 'Vanta Dubai - Handcrafted Luxury & Modern Essentials',
   metaDescription: 'Discover handcrafted luxury and modern essentials. Experience pure acoustic bliss, designer furniture, and timeless apparel.',
-  metaKeywords: 'ecommerce, electronics, fashion, home living, dubai, luxury, aero store',
-  siteUrl: 'https://aerostore.com',
-  canonicalUrl: 'https://aerostore.com',
+  metaKeywords: 'online shopping dubai, cash on delivery uae, electronics, home living, beauty, vanta dubai',
+  siteUrl: DEFAULT_SITE_ORIGIN,
+  canonicalUrl: DEFAULT_SITE_ORIGIN,
   ogTitle: 'Vanta Dubai - Handcrafted Luxury & Modern Essentials',
   ogDescription: 'Discover handcrafted luxury and modern essentials. Experience pure acoustic bliss, designer furniture, and timeless apparel.',
   ogImageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80',
@@ -95,8 +96,8 @@ export const defaultSeoSettings = {
   schemaOrgName: 'Vanta Dubai',
   schemaCategory: 'OnlineStore',
   schemaCurrency: 'AED',
-  schemaPhone: '+971 4 123 4567',
-  schemaEmail: 'support@aerostore.com',
+  schemaPhone: '',
+  schemaEmail: '',
   schemaAddressLocality: 'Dubai',
   schemaAddressCountry: 'AE',
   pages: {
@@ -105,8 +106,8 @@ export const defaultSeoSettings = {
       path: '/',
       metaTitle: 'Vanta Dubai - Handcrafted Luxury & Modern Essentials | Dubai, UAE',
       metaDescription: 'Shop premium acoustic headphones, handcrafted furniture, and luxury essentials in Dubai with fast UAE delivery.',
-      metaKeywords: 'ecommerce, dubai luxury, electronics dubai, lifestyle, aerostore, uae',
-      canonicalUrl: 'https://aerostore.com/',
+      metaKeywords: 'online shopping dubai, vanta dubai, cash on delivery uae, electronics dubai, lifestyle uae',
+      canonicalUrl: DEFAULT_SITE_ORIGIN + '/',
       ogTitle: 'Vanta Dubai - Handcrafted Luxury & Modern Essentials',
       ogDescription: 'Shop premium acoustic headphones, handcrafted furniture, and luxury essentials in Dubai with fast UAE delivery.',
       ogImageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80'
@@ -117,7 +118,7 @@ export const defaultSeoSettings = {
       metaTitle: 'Shop All Products & Luxury Collections | Vanta Dubai',
       metaDescription: 'Explore our complete catalogue of premium headphones, smart watches, luxury fashion, and designer living essentials.',
       metaKeywords: 'online shopping dubai, buy electronics uae, luxury apparel, fast delivery uae',
-      canonicalUrl: 'https://aerostore.com/shop',
+      canonicalUrl: DEFAULT_SITE_ORIGIN + '/shop',
       ogTitle: 'Shop All Collections | Vanta Dubai',
       ogDescription: 'Explore our complete catalogue of premium electronics, fashion, and designer living essentials.',
       ogImageUrl: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&auto=format&fit=crop&q=80'
@@ -127,8 +128,8 @@ export const defaultSeoSettings = {
       path: '/about',
       metaTitle: 'About Vanta Dubai - Craftsmanship & Design Philosophy | Dubai',
       metaDescription: 'Learn about our heritage in Dubai, commitment to acoustic excellence, sustainable materials, and uncompromising luxury design.',
-      metaKeywords: 'about aerostore, dubai design studio, luxury brand heritage, uae ecommerce story',
-      canonicalUrl: 'https://aerostore.com/about',
+      metaKeywords: 'about vanta dubai, dubai online store, uae ecommerce',
+      canonicalUrl: DEFAULT_SITE_ORIGIN + '/about',
       ogTitle: 'About Vanta Dubai | Dubai Luxury Heritage',
       ogDescription: 'Learn about our heritage in Dubai, acoustic excellence, and uncompromising luxury design.',
       ogImageUrl: 'https://images.unsplash.com/photo-1524758631624-e2822e304c36?w=1200&auto=format&fit=crop&q=80'
@@ -138,8 +139,8 @@ export const defaultSeoSettings = {
       path: '/contact',
       metaTitle: 'Contact Us & Concierge Support | Vanta Dubai',
       metaDescription: 'Get in touch with our Dubai concierge team for product assistance, orders, corporate inquiries, or store visits.',
-      metaKeywords: 'contact aerostore, customer support dubai, help center, uae concierge',
-      canonicalUrl: 'https://aerostore.com/contact',
+      metaKeywords: 'contact vanta dubai, customer support dubai, help center uae',
+      canonicalUrl: DEFAULT_SITE_ORIGIN + '/contact',
       ogTitle: 'Contact Vanta Dubai Concierge | Dubai',
       ogDescription: 'Get in touch with our Dubai concierge team for product assistance, orders, or store visits.',
       ogImageUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1200&auto=format&fit=crop&q=80'
@@ -150,7 +151,7 @@ export const defaultSeoSettings = {
       metaTitle: 'Frequently Asked Questions (FAQ) | Vanta Dubai',
       metaDescription: 'Find answers about order tracking, Cash on Delivery in UAE, returns, warranties, and international shipping.',
       metaKeywords: 'faq, questions, shipping uae, cash on delivery, returns policy',
-      canonicalUrl: 'https://aerostore.com/faq',
+      canonicalUrl: DEFAULT_SITE_ORIGIN + '/faq',
       ogTitle: 'Frequently Asked Questions | Vanta Dubai',
       ogDescription: 'Find answers about order tracking, Cash on Delivery in UAE, returns, and warranties.',
       ogImageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80'
@@ -712,8 +713,7 @@ export const AppProvider = ({ children }) => {
     setMetaTag('name', 'robots', seoSettings.robotsDirective || 'index, follow');
 
     // 3. OpenGraph Social Sharing Tags
-    const effectiveSiteUrl = seoSettings.siteUrl || 'https://aerostore.com';
-    const effectiveCanonical = seoSettings.canonicalUrl || effectiveSiteUrl;
+    const effectiveSiteUrl = getSiteOrigin(seoSettings);
     const effectiveOgTitle = seoSettings.ogTitle || seoSettings.metaTitle;
     const effectiveOgDesc = seoSettings.ogDescription || seoSettings.metaDescription;
     const effectiveOgImg = seoSettings.ogImageUrl || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80';
@@ -722,7 +722,6 @@ export const AppProvider = ({ children }) => {
     setMetaTag('property', 'og:site_name', seoSettings.schemaOrgName || storeName || 'Vanta Dubai');
     setMetaTag('property', 'og:title', effectiveOgTitle);
     setMetaTag('property', 'og:description', effectiveOgDesc);
-    setMetaTag('property', 'og:url', effectiveCanonical);
     setMetaTag('property', 'og:image', effectiveOgImg);
     setMetaTag('property', 'og:image:alt', seoSettings.ogImageAlt || effectiveOgTitle);
 
@@ -732,16 +731,17 @@ export const AppProvider = ({ children }) => {
     setMetaTag('name', 'twitter:description', effectiveOgDesc);
     setMetaTag('name', 'twitter:image', effectiveOgImg);
 
-    // 5. Canonical Link
-    let canonical = document.querySelector('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.setAttribute('rel', 'canonical');
-      document.head.appendChild(canonical);
-    }
-    canonical.setAttribute('href', effectiveCanonical);
+    // 5. Canonical link: set per page in MainLayout (and ProductDetails), not here
 
-    // 6. Schema.org JSON-LD Structured Graph
+    // 6. Schema.org JSON-LD Structured Graph (only real values: nothing invented)
+    const schemaPhone = (seoSettings.schemaPhone || contactInfo?.phoneHotline || '').trim();
+    const schemaEmail = (seoSettings.schemaEmail || contactInfo?.supportEmail || '').trim();
+    const prices = (productsList || [])
+      .map((p) => Number(p.discountPrice || p.price))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const priceRange = prices.length
+      ? `AED ${Math.floor(Math.min(...prices))} - ${Math.ceil(Math.max(...prices))}`
+      : '';
     const schemaGraph = {
       "@context": "https://schema.org",
       "@graph": [
@@ -765,10 +765,10 @@ export const AppProvider = ({ children }) => {
           "logo": storeLogo || `${effectiveSiteUrl}/favicon.svg`,
           "image": effectiveOgImg,
           "description": seoSettings.metaDescription,
-          "telephone": seoSettings.schemaPhone || "+971 4 123 4567",
-          "email": seoSettings.schemaEmail || "support@aerostore.com",
+          ...(schemaPhone ? { "telephone": schemaPhone } : {}),
+          ...(schemaEmail ? { "email": schemaEmail } : {}),
           "currenciesAccepted": seoSettings.schemaCurrency || "AED",
-          "priceRange": "AED 50 - AED 2500",
+          ...(priceRange ? { "priceRange": priceRange } : {}),
           "address": {
             "@type": "PostalAddress",
             "addressLocality": seoSettings.schemaAddressLocality || "Dubai",
@@ -778,11 +778,11 @@ export const AppProvider = ({ children }) => {
       ]
     };
 
-    let schemaScript = document.getElementById('aerostore-schema-graph');
+    let schemaScript = document.getElementById('site-schema-graph');
     if (!schemaScript) {
       schemaScript = document.createElement('script');
       schemaScript.setAttribute('type', 'application/ld+json');
-      schemaScript.setAttribute('id', 'aerostore-schema-graph');
+      schemaScript.setAttribute('id', 'site-schema-graph');
       document.head.appendChild(schemaScript);
     }
     schemaScript.textContent = JSON.stringify(schemaGraph, null, 2);
@@ -807,7 +807,7 @@ export const AppProvider = ({ children }) => {
     });
 
     localStorage.setItem('seoSettings', JSON.stringify(seoSettings));
-  }, [seoSettings, storeName, storeLogo]);
+  }, [seoSettings, storeName, storeLogo, contactInfo, productsList]);
 
   // Sync hero slides to localStorage
   useEffect(() => {
@@ -1071,21 +1071,14 @@ export const AppProvider = ({ children }) => {
 
   // Contact Info State (Manageable via Super Admin)
   const defaultContactInfo = {
-    supportEmail: 'support@aerostore.com',
-    phoneHotline: '+971 4 123 4567',
-    officeAddress: 'Downtown Dubai, Boulevard Plaza Tower 1, Level 14, Dubai, UAE',
-    operationHours: 'Monday – Saturday: 9:00 AM – 8:00 PM (GST)'
+    // Real values come from Admin > Pages > Contact (saved on the server). Never invent them.
+    supportEmail: '',
+    phoneHotline: '',
+    officeAddress: 'Dubai, United Arab Emirates',
+    operationHours: ''
   };
 
-  const [contactInfo, setContactInfo] = useState(() => {
-    const saved = localStorage.getItem('contactInfo');
-    if (saved) {
-      try {
-        return { ...defaultContactInfo, ...JSON.parse(saved) };
-      } catch (_) {}
-    }
-    return defaultContactInfo;
-  });
+  const [contactInfo, setContactInfo] = useState(defaultContactInfo);
 
   // Saved on the server so every visitor sees it (not only this browser)
   const updateContactInfo = async (newInfo) => {
@@ -2124,78 +2117,9 @@ export const AppProvider = ({ children }) => {
         return false;
       }
     } catch (_) {
-      // 2. Offline / Local Fallback: ONLY verify against actually registered accounts or official admins!
-      if (normalizedEmail === 'superadmin@gmail.com') {
-        if (password !== 'password123') {
-          triggerToast('Incorrect password for Super Admin.', 'error');
-          return false;
-        }
-        const superAdminUser = {
-          id: 1,
-          uid: '1',
-          name: 'Super Administrator',
-          email: 'superadmin@gmail.com',
-          role: 'superadmin',
-          phone: '+971 50 123 4567',
-          avatar: null,
-          joinedDate: 'January 2026',
-          addresses: [
-            {
-              id: 'addr_super_1',
-              street: 'Downtown Dubai, Boulevard Plaza Tower 1',
-              city: 'Dubai',
-              state: 'Dubai',
-              zip: '00000',
-              country: 'United Arab Emirates',
-              isDefault: true
-            }
-          ]
-        };
-        setUser(superAdminUser);
-        localStorage.setItem('user', JSON.stringify(superAdminUser));
-        triggerToast('Welcome back, Super Administrator!', 'success');
-        return true;
-      }
-
-      if (normalizedEmail === 'admin@aerostore.com') {
-        if (password !== 'admin123') {
-          triggerToast('Incorrect password for Administrator.', 'error');
-          return false;
-        }
-        const adminUser = {
-          id: 2,
-          uid: '2',
-          name: 'Store Administrator',
-          email: 'admin@aerostore.com',
-          role: 'admin',
-          phone: '+971 4 999 0000',
-          avatar: null,
-          joinedDate: 'January 2026',
-          addresses: []
-        };
-        setUser(adminUser);
-        localStorage.setItem('user', JSON.stringify(adminUser));
-        triggerToast('Welcome back, Administrator!', 'success');
-        return true;
-      }
-
-      // Check registered users in storage
-      const registered = getRegisteredUsers().find((u) => u.email.toLowerCase() === normalizedEmail);
-      if (!registered) {
-        triggerToast('Account does not exist. Please sign up first.', 'error');
-        return false;
-      }
-
-      if (registered.password !== password) {
-        triggerToast('Incorrect password. Please try again.', 'error');
-        return false;
-      }
-
-      const { password: _pwd, ...safeUser } = registered;
-      setUser(safeUser);
-      localStorage.setItem('user', JSON.stringify(safeUser));
-      triggerToast(`Welcome back, ${safeUser.name}!`, 'success');
-      return true;
+      // No offline login: without the server nobody can be verified
+      triggerToast('Cannot reach the server. Please check your connection and try again.', 'error');
+      return false;
     }
   };
 

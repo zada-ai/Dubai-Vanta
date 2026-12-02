@@ -17,4 +17,4 @@ Disallow: /register
 Disallow: /*?search=
 Disallow: /*&search=
 
-# The live server adds the "Sitemap:" line with the site's real domain (see server/seo.js).
+Sitemap: https://vantadubai.com/sitemap.xml

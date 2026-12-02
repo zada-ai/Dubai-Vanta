@@ -31,7 +31,8 @@ const Navbar = () => {
     storeLogo,
     storeName,
     categories: appCategories,
-    announcementTicker
+    announcementTicker,
+    orders = []
   } = useApp();
   
   const navigate = useNavigate();

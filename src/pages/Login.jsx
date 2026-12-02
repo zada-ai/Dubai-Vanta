@@ -90,14 +90,12 @@ const Login = () => {
           localStorage.removeItem('login_fails');
           localStorage.removeItem('login_locked_until');
         } catch {}
-        const emailLower = formData.email.toLowerCase();
-        const isPrivileged = 
-          emailLower === 'sohaibmehmood0067@gmail.com' ||
-          emailLower === 'manager@aerostore.com' ||
-          emailLower === 'superadmin@gmail.com' ||
-          emailLower.includes('admin') ||
-          emailLower.includes('manager') ||
-          formData.password === 'admin123';
+        // Send staff to the admin panel based on the role the server returned
+        let role = '';
+        try {
+          role = JSON.parse(localStorage.getItem('user') || '{}').role || '';
+        } catch {}
+        const isPrivileged = ['superadmin', 'supermanager', 'admin', 'seo', 'editor'].includes(role);
 
         const target = isPrivileged && redirectUrl === '/' ? '/admin' : redirectUrl;
         navigate(target);
