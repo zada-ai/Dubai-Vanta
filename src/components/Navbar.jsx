@@ -67,9 +67,9 @@ const Navbar = () => {
         setNavFloating(true);
         if (mobileMenuOpen || showSearch || userDropdownOpen) {
           setNavHidden(false);
-        } else if (currentY > lastY + 8) {
+        } else if (currentY > lastY + 5) {
           setNavHidden(true);
-        } else if (currentY < lastY - 6) {
+        } else if (currentY < lastY - 2) {
           setNavHidden(false);
         }
       }

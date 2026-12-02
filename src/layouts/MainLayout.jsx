@@ -109,7 +109,7 @@ const MainLayout = () => {
   }
 
   return (
-    <div className="flex flex-col min-h-screen relative overflow-x-hidden w-full max-w-full">
+    <div className="flex flex-col min-h-screen relative overflow-x-clip w-full max-w-full">
       {/* Sticky header navbar */}
       <Navbar />
 
