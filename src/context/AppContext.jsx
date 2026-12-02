@@ -787,6 +787,25 @@ export const AppProvider = ({ children }) => {
     }
     schemaScript.textContent = JSON.stringify(schemaGraph, null, 2);
 
+    // 7. Dynamic Browser Tab Favicon synced with uploaded Store Logo
+    const resolvedFavicon = storeLogo
+      ? (storeLogo.startsWith('/uploads/') ? storeLogo.replace('/uploads/', '/storage/') : storeLogo)
+      : '/favicon.svg';
+    ['icon', 'shortcut icon', 'apple-touch-icon'].forEach((relType) => {
+      let iconEl = document.querySelector(`link[rel="${relType}"]`);
+      if (!iconEl) {
+        iconEl = document.createElement('link');
+        iconEl.setAttribute('rel', relType);
+        document.head.appendChild(iconEl);
+      }
+      if (resolvedFavicon.endsWith('.svg')) {
+        iconEl.setAttribute('type', 'image/svg+xml');
+      } else {
+        iconEl.removeAttribute('type');
+      }
+      iconEl.setAttribute('href', resolvedFavicon);
+    });
+
     localStorage.setItem('seoSettings', JSON.stringify(seoSettings));
   }, [seoSettings, storeName, storeLogo]);
 
