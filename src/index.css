@@ -227,6 +227,21 @@ body {
   animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+@keyframes slide-in-left {
+  from {
+    transform: translateX(-100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-slide-in-left {
+  animation: slide-in-left 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* Continuous Right-to-Left (Standard) Marquee Animation */
 @keyframes marquee-rtl {
   0% {

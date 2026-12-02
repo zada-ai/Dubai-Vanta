@@ -198,6 +198,7 @@ const Navbar = () => {
     : null;
 
   return (
+    <>
     <header
       className={`sticky z-40 w-full transition-all duration-300 ${
         navHidden
@@ -235,14 +236,14 @@ const Navbar = () => {
                   src={resolvedLogo}
                   alt={storeName || "Store Logo"}
                   onError={() => setLogoError(true)}
-                  className="h-12 sm:h-12 md:h-13 w-auto max-w-[175px] sm:max-w-[200px] object-contain dark:invert dark:hue-rotate-180"
+                  className="h-9 sm:h-12 md:h-13 w-auto max-w-[130px] sm:max-w-[200px] object-contain dark:invert dark:hue-rotate-180"
                 />
               ) : (
-                <div className="flex items-center gap-2">
-                  <span className="w-9 h-9 sm:w-9 sm:h-9 rounded-xl bg-primary-800 dark:bg-primary-400 flex items-center justify-center font-display font-semibold text-white dark:text-slate-950 text-base sm:text-lg shadow-sm group-hover:scale-105 transition-transform shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <span className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-primary-800 dark:bg-primary-400 flex items-center justify-center font-display font-semibold text-white dark:text-slate-950 text-xs sm:text-lg shadow-sm group-hover:scale-105 transition-transform shrink-0">
                     {(storeName || 'A').charAt(0).toUpperCase()}
                   </span>
-                  <span className="font-display text-base sm:text-lg md:text-xl font-semibold tracking-[0.12em] text-slate-900 dark:text-white uppercase truncate max-w-[155px] sm:max-w-none">
+                  <span className="font-display text-xs sm:text-lg md:text-xl font-semibold tracking-[0.1em] sm:tracking-[0.12em] text-slate-900 dark:text-white uppercase truncate max-w-[115px] sm:max-w-none">
                     {storeName || 'VANTA DUBAI'}
                   </span>
                 </div>
@@ -600,51 +601,83 @@ const Navbar = () => {
           </form>
         </div>
       )}
+    </header>
 
-      {/* Mobile Drawer Menu */}
+      {/* Left-to-Right Slide-In Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <>
-          <div 
-            className="fixed inset-0 top-16 bg-black/60 backdrop-blur-xs z-30 md:hidden" 
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          {/* Backdrop */}
+          <div
+            className="fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
-            onMouseEnter={() => setMobileMenuOpen(false)}
           />
-          <div 
+
+          {/* Left Slide-in Panel */}
+          <div
             ref={mobileMenuRef}
             onMouseEnter={handleDrawerMouseEnter}
             onMouseLeave={handleDrawerMouseLeave}
-            className="absolute top-16 inset-x-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-2xl py-6 px-5 flex flex-col gap-5 z-40 md:hidden animate-fade-in max-h-[calc(100vh-4rem)] overflow-y-auto"
+            className="relative z-10 w-[82%] max-w-[320px] h-full bg-white dark:bg-slate-950 shadow-2xl flex flex-col justify-between animate-slide-in-left overflow-hidden"
           >
-            {/* Navigation Links */}
-            <div className="flex flex-col gap-1 font-semibold text-slate-700 dark:text-slate-200">
-              <Link 
-                to="/shop" 
+            {/* Top Header: Close + Brand Logo */}
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center gap-3 shrink-0">
+              <button
+                type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between"
+                className="p-1.5 -ml-1.5 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label="Close menu"
               >
-                <span>Shop All Products</span>
-                <span className="text-xs text-primary-600 dark:text-primary-400 font-bold uppercase tracking-wider">Catalog</span>
+                <RiCloseLine className="w-6 h-6" />
+              </button>
+              <Link to="/" onClick={() => setMobileMenuOpen(false)} className="flex items-center">
+                {resolvedLogo && !logoError ? (
+                  <img
+                    src={resolvedLogo}
+                    alt={storeName || 'Store Logo'}
+                    className="h-9 w-auto max-w-[140px] object-contain dark:invert dark:hue-rotate-180"
+                  />
+                ) : (
+                  <span className="font-display text-sm font-bold tracking-[0.12em] text-slate-900 dark:text-white uppercase">
+                    {storeName || 'VANTA DUBAI'}
+                  </span>
+                )}
+              </Link>
+            </div>
+
+            {/* Scrollable Navigation Links */}
+            <div className="flex-1 overflow-y-auto py-3 px-3 flex flex-col gap-0.5 text-[14px] font-medium text-slate-700 dark:text-slate-200">
+              <Link
+                to="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`px-3.5 py-3 rounded-xl transition-colors flex items-center justify-between ${
+                  location.pathname === '/'
+                    ? 'bg-slate-100 dark:bg-slate-800/80 font-bold text-[#35152F] dark:text-[#D9A441]'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-900'
+                }`}
+              >
+                <span>Home</span>
               </Link>
 
-              {/* Mobile Categories Accordion */}
+              {/* Categories Accordion */}
               <div>
                 <button
                   type="button"
                   onClick={() => setMobileCatOpen(!mobileCatOpen)}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between"
+                  className="w-full px-3.5 py-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors flex items-center justify-between cursor-pointer"
                 >
-                  <span className="flex items-center gap-2">
-                    <RiGridFill className="w-4 h-4 text-primary-600" />
-                    Categories
-                  </span>
-                  <RiArrowDownSLine className={`w-4 h-4 transition-transform ${mobileCatOpen ? 'rotate-180 text-primary-600' : ''}`} />
+                  <span>Categories</span>
+                  <RiArrowDownSLine
+                    className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                      mobileCatOpen ? 'rotate-180 text-[#A83E68]' : '-rotate-90'
+                    }`}
+                  />
                 </button>
                 {mobileCatOpen && (
-                  <div className="pl-6 pr-2 py-1 flex flex-col gap-1 border-l-2 border-primary-500/30 ml-3 mt-1">
+                  <div className="pl-4 pr-2 py-1.5 flex flex-col gap-0.5 border-l-2 border-[#A83E68]/30 ml-4 mb-1">
                     <Link
                       to="/shop"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="py-1.5 text-xs font-bold text-primary-600 dark:text-primary-400"
+                      className="py-2 px-2 rounded-lg text-xs font-bold text-[#A83E68] dark:text-[#D9A441] hover:bg-slate-50 dark:hover:bg-slate-900"
                     >
                       All Categories
                     </Link>
@@ -653,7 +686,7 @@ const Navbar = () => {
                         key={cat.id}
                         to={`/shop?category=${encodeURIComponent(cat.id)}`}
                         onClick={() => setMobileMenuOpen(false)}
-                        className="py-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-primary-600 flex items-center justify-between"
+                        className="py-2 px-2 rounded-lg text-xs text-slate-600 dark:text-slate-400 hover:text-[#35152F] dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-900 flex items-center justify-between"
                       >
                         <span>{cat.name}</span>
                         {cat.count ? <span className="font-mono text-[10px] text-slate-400">{cat.count}</span> : null}
@@ -663,38 +696,74 @@ const Navbar = () => {
                 )}
               </div>
 
-              <Link 
-                to="/about" 
+              <Link
+                to="/shop"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className={`px-3.5 py-3 rounded-xl transition-colors flex items-center justify-between ${
+                  location.pathname === '/shop'
+                    ? 'bg-slate-100 dark:bg-slate-800/80 font-bold text-[#35152F] dark:text-[#D9A441]'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-900'
+                }`}
+              >
+                <span>Shop All</span>
+              </Link>
+
+              <Link
+                to="/about"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`px-3.5 py-3 rounded-xl transition-colors ${
+                  location.pathname === '/about'
+                    ? 'bg-slate-100 dark:bg-slate-800/80 font-bold text-[#35152F] dark:text-[#D9A441]'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-900'
+                }`}
               >
                 About Us
               </Link>
-              <Link 
-                to="/blogs" 
+
+              <Link
+                to="/blogs"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className={`px-3.5 py-3 rounded-xl transition-colors ${
+                  location.pathname.startsWith('/blog')
+                    ? 'bg-slate-100 dark:bg-slate-800/80 font-bold text-[#35152F] dark:text-[#D9A441]'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-900'
+                }`}
               >
-                Journal & Blogs
+                Journal &amp; Blogs
               </Link>
-              <Link 
-                to="/contact" 
+
+              <Link
+                to="/contact"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className={`px-3.5 py-3 rounded-xl transition-colors ${
+                  location.pathname === '/contact'
+                    ? 'bg-slate-100 dark:bg-slate-800/80 font-bold text-[#35152F] dark:text-[#D9A441]'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-900'
+                }`}
               >
-                Contact Support
+                Contact Us
               </Link>
-              <Link 
-                to="/faq" 
+
+              <Link
+                to="/faq"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className={`px-3.5 py-3 rounded-xl transition-colors ${
+                  location.pathname === '/faq'
+                    ? 'bg-slate-100 dark:bg-slate-800/80 font-bold text-[#35152F] dark:text-[#D9A441]'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-900'
+                }`}
               >
                 FAQ
               </Link>
-              <Link 
-                to="/wishlist" 
+
+              <Link
+                to="/wishlist"
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-between"
+                className={`px-3.5 py-3 rounded-xl transition-colors flex items-center justify-between ${
+                  location.pathname === '/wishlist'
+                    ? 'bg-slate-100 dark:bg-slate-800/80 font-bold text-[#35152F] dark:text-[#D9A441]'
+                    : 'hover:bg-slate-50 dark:hover:bg-slate-900'
+                }`}
               >
                 <span className="flex items-center gap-2">
                   <RiHeartLine className="w-4 h-4 text-[#A83E68]" />
@@ -706,89 +775,88 @@ const Navbar = () => {
                   </span>
                 )}
               </Link>
+
               {(user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'supermanager' || user?.role === 'seo' || user?.role === 'editor') && (
-                <Link 
-                  to={user?.role === 'seo' || user?.role === 'editor' ? '/admin?tab=blogs' : '/admin'} 
+                <Link
+                  to={user?.role === 'seo' || user?.role === 'editor' ? '/admin?tab=blogs' : '/admin'}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 rounded-xl text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-950/30 flex items-center gap-2 font-bold"
+                  className="mt-1 px-3.5 py-3 rounded-xl text-[#35152F] dark:text-[#D9A441] bg-[#35152F]/5 dark:bg-[#D9A441]/10 flex items-center gap-2 font-bold"
                 >
                   <RiShieldCheckLine className="w-4 h-4" />
-                  {user?.role === 'superadmin' ? 'Super Admin Dashboard' : user?.role === 'supermanager' ? 'Super Manager Dashboard' : user?.role === 'seo' ? 'Blogs & SEO Studio' : user?.role === 'editor' ? 'Editorial Studio' : 'Admin Panel'}
+                  {user?.role === 'superadmin'
+                    ? 'Super Admin Dashboard'
+                    : user?.role === 'supermanager'
+                    ? 'Super Manager Dashboard'
+                    : user?.role === 'seo'
+                    ? 'Blogs & SEO Studio'
+                    : user?.role === 'editor'
+                    ? 'Editorial Studio'
+                    : 'Admin Panel'}
                 </Link>
               )}
             </div>
 
-            {/* Mobile User Profile info */}
-            {user ? (
-              <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex items-center justify-between px-1">
-                <div className="flex items-center gap-3">
-                  {user.avatar && !user.avatar.includes('photo-1534528741775-53994a69daeb') ? (
-                    <img src={user.avatar} alt={user.name} className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700" />
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-bold text-sm">
-                      {user.role === 'admin' || user.role === 'superadmin' || user.role === 'supermanager' ? (
-                        <RiShieldCheckLine className="w-5 h-5 text-primary-600 dark:text-primary-400" />
-                      ) : (
-                        <RiUser3Line className="w-5 h-5" />
-                      )}
-                    </div>
-                  )}
-                  <div>
-                    <h5 className="text-sm font-bold text-slate-800 dark:text-slate-200">{user.name}</h5>
-                    <p className="text-xs text-slate-400 truncate max-w-[150px]">{user.email}</p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
+            {/* Pinned Bottom Footer: Account + Theme */}
+            <div className="bg-slate-50/90 dark:bg-slate-900/90 border-t border-slate-100 dark:border-slate-800 px-4 py-4 space-y-3 shrink-0">
+              {user ? (
+                <div className="flex items-center justify-between gap-2">
                   <Link
                     to="/profile"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                    aria-label="Profile"
+                    className="flex items-center gap-2.5 min-w-0"
                   >
-                    <RiUser3Line className="w-5 h-5" />
+                    {user.avatar && !user.avatar.includes('photo-1534528741775-53994a69daeb') ? (
+                      <img src={user.avatar} alt={user.name} className="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0" />
+                    ) : (
+                      <div className="w-9 h-9 rounded-full bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-bold text-sm shrink-0">
+                        <RiUser3Line className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">{user.name}</p>
+                      <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
+                    </div>
                   </Link>
                   <button
                     onClick={() => {
                       logout();
                       setMobileMenuOpen(false);
                     }}
-                    className="p-2.5 rounded-xl bg-[#A83E68]/10 text-[#A83E68] cursor-pointer"
+                    className="p-2 rounded-xl bg-[#A83E68]/10 text-[#A83E68] cursor-pointer shrink-0"
                     aria-label="Logout"
                   >
-                    <RiLogoutBoxRLine className="w-5 h-5" />
+                    <RiLogoutBoxRLine className="w-4 h-4" />
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
+              ) : (
                 <Link
                   to="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full flex items-center justify-center py-3 rounded-xl bg-[#35152F] text-white font-bold hover:bg-[#A83E68] transition-colors shadow-sm"
+                  className="flex items-center gap-2.5 px-2 py-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:text-[#A83E68] transition-colors"
                 >
-                  Login / Register
+                  <RiUser3Line className="w-4 h-4 text-slate-500" />
+                  <span>Log in</span>
                 </Link>
-              </div>
-            )}
+              )}
 
-            {/* Mobile Menu Theme Mode Toggle */}
-            <div className="border-t border-slate-100 dark:border-slate-800 pt-3 px-1 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                {darkMode ? <RiSunLine className="w-4 h-4 text-[#D9A441]" /> : <RiMoonLine className="w-4 h-4 text-[#A83E68]" />}
-                {darkMode ? 'Dark Theme' : 'Light Theme'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setDarkMode(!darkMode)}
-                className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
-              >
-                {darkMode ? 'Switch to Light' : 'Switch to Dark'}
-              </button>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  {darkMode ? <RiSunLine className="w-4 h-4 text-[#D9A441]" /> : <RiMoonLine className="w-4 h-4 text-[#A83E68]" />}
+                  {darkMode ? 'Dark Mode' : 'Light Mode'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDarkMode(!darkMode)}
+                  className="px-3 py-1 text-[11px] font-bold rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+                >
+                  {darkMode ? 'Light' : 'Dark'}
+                </button>
+              </div>
             </div>
           </div>
-        </>
+        </div>
       )}
-    </header>
+    </>
   );
 };
 
