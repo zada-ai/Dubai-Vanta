@@ -382,15 +382,15 @@ try {
                 ['id' => 1, 'title' => 'Smarter Tech for Everyday Living.', 'subtitle' => 'Electronics & Smart Gadgets',
                  'description' => 'Explore online shopping in Dubai with Vanta Dubai. Discover smart gadgets, wireless audio and mobile accessories that keep you connected—from your morning commute to your evening entertainment.',
                  'image' => "$img/nn2_68d52d8745f94.jpg", 'link' => '/category/electronics', 'btnText' => 'Shop Electronics',
-                 'bgColor' => 'from-[#0B1E2D] via-[#13505B] to-[#2FA37A]', 'textColor' => 'text-white'],
+                 'bgColor' => 'from-[#35152F] via-[#A83E68] to-[#D9A441]', 'textColor' => 'text-white'],
                 ['id' => 2, 'title' => 'Your Daily Ritual. Your Personal Confidence.', 'subtitle' => 'Beauty, Grooming & Personal Care',
                  'description' => 'Enjoy online shopping in Dubai with Vanta Dubai. Explore skincare, grooming essentials and beauty tools to bring more care to your routine, from morning preparation to evening self-care.',
                  'image' => "$img/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg", 'link' => '/category/beauty', 'btnText' => 'Shop Health & Beauty',
-                 'bgColor' => 'from-[#3B1530] via-[#B04A72] to-[#F0B3C6]', 'textColor' => 'text-white'],
+                 'bgColor' => 'from-[#35152F] via-[#A83E68] to-[#D9A441]', 'textColor' => 'text-white'],
                 ['id' => 3, 'title' => 'Make Your Space Feel Like Home.', 'subtitle' => 'Home, Kitchen & Everyday Essentials',
                  'description' => 'Enjoy online shopping in Dubai with Vanta Dubai. Discover kitchen accessories, home décor and practical storage solutions that bring comfort, order and your personal style to everyday living.',
                  'image' => "$img/cloud-rain-humidifier-408-571.jpg", 'link' => '/category/home-decor', 'btnText' => 'Shop Home & Living',
-                 'bgColor' => 'from-[#2A1F17] via-[#6E5137] to-[#C8A97E]', 'textColor' => 'text-white'],
+                 'bgColor' => 'from-[#35152F] via-[#A83E68] to-[#D9A441]', 'textColor' => 'text-white'],
             ];
             if ($current !== false) {
                 $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('heroSlides', :v, 'hero_seo_2026_12')")->execute([':v' => $current]);
@@ -402,6 +402,34 @@ try {
     }
 } catch (Throwable $e) {
     error_log('[api.php] hero sliders notice: ' . $e->getMessage());
+}
+
+// One-time: the owner wants the hero to keep the brand colours (plum, berry, gold). If the
+// SEO sliders were already saved with per-product colours, switch only those colours back.
+try {
+    $colorDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_hero_brand_colors_2026_12' LIMIT 1")->fetchColumn();
+    if (!$colorDone) {
+        $current = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'heroSlides' LIMIT 1")->fetchColumn();
+        $slides = $current !== false ? json_decode((string)$current, true) : null;
+        if (is_array($slides)) {
+            $productColours = ['from-[#0B1E2D] via-[#13505B] to-[#2FA37A]', 'from-[#3B1530] via-[#B04A72] to-[#F0B3C6]', 'from-[#2A1F17] via-[#6E5137] to-[#C8A97E]', 'from-[#2A1A14] via-[#8A5A44] to-[#E3B48C]'];
+            $changed = false;
+            foreach ($slides as &$slide) {
+                if (is_array($slide) && in_array($slide['bgColor'] ?? '', $productColours, true)) {
+                    $slide['bgColor'] = 'from-[#35152F] via-[#A83E68] to-[#D9A441]';
+                    $changed = true;
+                }
+            }
+            unset($slide);
+            if ($changed) {
+                $pdo->prepare("UPDATE settings SET `value` = :v WHERE `key` = 'heroSlides'")
+                    ->execute([':v' => json_encode($slides, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+            }
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_hero_brand_colors_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] hero colours notice: ' . $e->getMessage());
 }
 
 // One-time: homepage and About page SEO + About page content from the SEO team's sheets

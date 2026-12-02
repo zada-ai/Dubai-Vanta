@@ -1,6 +1,6 @@
 // Homepage hero slides (task D10). Copy from the SEO team's "3 Slider Content and Keywords"
-// sheet (2 Dec 2026); each slide links to its category and shows a real product from it on a
-// background that matches that product. The gradient classes must stay written out here so
+// sheet (2 Dec 2026); each slide links to its category and shows a real product from it, on the
+// site's brand gradient (plum, berry, gold). The gradient classes must stay written out here so
 // Tailwind generates them. The button arrow is drawn by the Hero component, so the button
 // text has no "→".
 const IMG = 'https://new.arabiadropship.com/public/assets/images/products';
@@ -15,7 +15,7 @@ export const productHeroSlides = [
     image: `${IMG}/nn2_68d52d8745f94.jpg`,
     link: '/category/electronics',
     btnText: 'Shop Electronics',
-    bgColor: 'from-[#0B1E2D] via-[#13505B] to-[#2FA37A]',
+    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
     textColor: 'text-white'
   },
   {
@@ -27,7 +27,7 @@ export const productHeroSlides = [
     image: `${IMG}/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg`,
     link: '/category/beauty',
     btnText: 'Shop Health & Beauty',
-    bgColor: 'from-[#3B1530] via-[#B04A72] to-[#F0B3C6]',
+    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
     textColor: 'text-white'
   },
   {
@@ -39,7 +39,7 @@ export const productHeroSlides = [
     image: `${IMG}/cloud-rain-humidifier-408-571.jpg`,
     link: '/category/home-decor',
     btnText: 'Shop Home & Living',
-    bgColor: 'from-[#2A1F17] via-[#6E5137] to-[#C8A97E]',
+    bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
     textColor: 'text-white'
   }
 ];
