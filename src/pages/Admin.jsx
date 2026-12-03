@@ -7,6 +7,8 @@ import AdminSidebar, { ADMIN_TAB_TITLES } from '../components/AdminSidebar';
 import AdminCoupons from '../components/AdminCoupons';
 import AdminReviews from '../components/AdminReviews';
 import AdminPages from '../components/AdminPages';
+import ProductUrlField, { slugifyTitle } from '../components/ProductUrlField';
+import { MediaLibrary, MediaPicker, ProductGallery } from '../components/AdminMedia';
 import AnnouncementTicker from '../components/AnnouncementTicker';
 import {
   RiMenuLine,
@@ -32,6 +34,7 @@ import {
   RiUser3Line,
   RiStore2Line,
   RiImageAddLine,
+  RiDownload2Line,
   RiLayoutTop2Line,
   RiGlobalLine,
   RiSaveLine,
@@ -1009,6 +1012,41 @@ const Admin = () => {
   });
   const [addGalleryUrlInput, setAddGalleryUrlInput] = useState('');
   const [editGalleryUrlInput, setEditGalleryUrlInput] = useState('');
+  // Media Library picker for the product forms: 'add' | 'edit' | null
+  const [mediaPickerFor, setMediaPickerFor] = useState(null);
+  const attachFromLibrary = (item, { featured }) => {
+    const apply = (prev) => {
+      if (!prev) return prev;
+      const existing = Array.isArray(prev.images) ? prev.images.filter(Boolean) : [];
+      const images = existing.includes(item.url) ? existing : [...existing, item.url];
+      return { ...prev, images, image: featured || !prev.image ? item.url : prev.image };
+    };
+    if (mediaPickerFor === 'edit') setEditingProduct(apply);
+    else setNewProd(apply);
+  };
+  // Remove one image from a product form; if it was the featured one, the next image takes over
+  const removeGalleryImage = (setter) => (index, imgUrl) =>
+    setter((prev) => {
+      const next = (prev.images || []).filter((_, idx) => idx !== index);
+      return { ...prev, images: next, image: prev.image === imgUrl ? next[0] || '' : prev.image };
+    });
+  // Download every product's current URL, old ID URL and earlier slugs (Admin Access R05)
+  const downloadProductUrls = async () => {
+    try {
+      const res = await authFetch('/api/admin/product-urls');
+      if (!res.ok) throw new Error('Could not create the URL list.');
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `vanta-dubai-product-urls-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (err) {
+      triggerToast(err.message, 'error');
+    }
+  };
   const [linkColorsAdd, setLinkColorsAdd] = useState(false);
   const [linkColorsEdit, setLinkColorsEdit] = useState(false);
 
@@ -1104,14 +1142,41 @@ const Admin = () => {
       isBestSeller: !!prod.isBestSeller,
       isNewArrival: !!prod.isNewArrival,
       chargeDelivery: prod.chargeDelivery !== false,
-      chargeTax: prod.chargeTax === true
+      chargeTax: prod.chargeTax === true,
+      slug: prod.slug || '',
+      savedSlug: prod.slug || '',
+      savedImage: prod.image || prodImages[0] || '',
+      editStamp: null
     });
     setIsEditModalOpen(true);
+    fetch(`/api/products/${encodeURIComponent(prod.id)}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data || !data.success || !data.product) return;
+        const fresh = data.product;
+        setEditingProduct((prev) =>
+          prev && String(prev.id) === String(prod.id)
+            ? {
+                ...prev,
+                editStamp: fresh.updatedAt || null,
+                savedSlug: fresh.slug || prev.savedSlug,
+                slug: prev.slug === prev.savedSlug ? fresh.slug || prev.slug : prev.slug,
+                ...(prev.lite ? { description: fresh.description || '', lite: false } : {})
+              }
+            : prev
+        );
+      })
+      .catch(() => {});
   };
 
-  const handleSaveEditProduct = (e) => {
+  const handleSaveEditProduct = async (e) => {
     e.preventDefault();
     if (!editingProduct) return;
+    const wantedSlug = slugifyTitle(editingProduct.slug || '');
+    if (editingProduct.savedSlug && !wantedSlug) {
+      triggerToast('The product URL cannot be empty.', 'warning');
+      return;
+    }
     if ((editingProduct.name || '').trim().length > PRODUCT_TITLE_MAX) {
       triggerToast(`Product title must be ${PRODUCT_TITLE_MAX} characters or less (now ${editingProduct.name.trim().length}).`, 'warning');
       return;
@@ -1135,7 +1200,7 @@ const Admin = () => {
       if (img && !mergedImages.includes(img)) mergedImages.push(img);
     });
 
-    updateProduct(editingProduct.id, {
+    const result = await updateProduct(editingProduct.id, {
       name: editingProduct.name,
       sku: editingProduct.sku ? editingProduct.sku.trim().toUpperCase() : undefined,
       brand: editingProduct.brand || 'VANTA DUBAI',
@@ -1153,8 +1218,11 @@ const Admin = () => {
       isBestSeller: !!editingProduct.isBestSeller,
       isNewArrival: !!editingProduct.isNewArrival,
       chargeDelivery: editingProduct.chargeDelivery !== false,
-      chargeTax: editingProduct.chargeTax === true
+      chargeTax: editingProduct.chargeTax === true,
+      slug: wantedSlug && wantedSlug !== editingProduct.savedSlug ? wantedSlug : undefined,
+      expectedUpdatedAt: editingProduct.editStamp || undefined
     });
+    if (!result || !result.success) return; // the reason is shown in a message; the form stays open
     setIsEditModalOpen(false);
     setEditingProduct(null);
   };
@@ -1322,7 +1390,8 @@ const Admin = () => {
       isBestSeller: !!newProd.isBestSeller,
       isNewArrival: !!newProd.isNewArrival,
       chargeDelivery: newProd.chargeDelivery !== false,
-      chargeTax: newProd.chargeTax === true
+      chargeTax: newProd.chargeTax === true,
+      slug: slugifyTitle(newProd.slug || newProd.name) || undefined
     });
 
     setLinkColorsAdd(false);
@@ -1342,7 +1411,9 @@ const Admin = () => {
       description: '',
       isFeatured: false,
       isBestSeller: false,
-      isNewArrival: true
+      isNewArrival: true,
+      slug: '',
+      slugTouched: false
     });
     setIsAddModalOpen(false);
   };
@@ -3810,6 +3881,13 @@ const Admin = () => {
                   </button>
                 )}
                 <button
+                  onClick={downloadProductUrls}
+                  title="Download every product's URL, old ID link and earlier URLs as a spreadsheet (CSV)"
+                  className="flex items-center justify-center gap-1.5 px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  <RiDownload2Line className="w-4 h-4" /> Export URLs
+                </button>
+                <button
                   onClick={() => setIsCategoryModalOpen(true)}
                   className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-primary-500/10 text-primary-600 dark:text-primary-400 font-bold text-xs rounded-2xl hover:bg-primary-500/20 transition cursor-pointer border border-primary-500/20"
                 >
@@ -5055,6 +5133,8 @@ const Admin = () => {
         </div>
       )}
 
+        {activeTab === 'media' && !isSeoUser && <MediaLibrary />}
+
         {activeTab === 'pages' && !isSeoUser && (
           <AdminPages
             pageContent={pageContent}
@@ -5438,7 +5518,10 @@ const Admin = () => {
                     required
                     value={newProd.name}
                     maxLength={PRODUCT_TITLE_MAX}
-                    onChange={(e) => setNewProd({ ...newProd, name: e.target.value })}
+                    onChange={(e) => {
+                      const name = e.target.value;
+                      setNewProd((p) => ({ ...p, name, slug: p.slugTouched ? p.slug : slugifyTitle(name) }));
+                    }}
                     placeholder="e.g. Wireless Noise Cancelling Headphones"
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500 font-semibold"
                   />
@@ -5459,6 +5542,13 @@ const Admin = () => {
                   />
                 </div>
               </div>
+
+              <ProductUrlField
+                title={newProd.name}
+                slug={newProd.slug}
+                touched={!!newProd.slugTouched}
+                onChange={(slug, touched) => setNewProd((p) => ({ ...p, slug, slugTouched: touched }))}
+              />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -5580,6 +5670,14 @@ const Admin = () => {
                     <RiUploadCloud2Line className="w-4 h-4" />
                     {isUploadingAddImg ? 'Uploading...' : 'Upload Image'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerFor('add')}
+                    className="flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  >
+                    <RiImageAddLine className="w-4 h-4" />
+                    Choose from Library
+                  </button>
                 </div>
                 {newProd.image && (
                   <div className="flex items-center gap-3 mt-2 p-2 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -5627,28 +5725,12 @@ const Admin = () => {
                       + Add Image
                     </button>
                   </div>
-                  {newProd.images && newProd.images.length > 0 && (
-                    <div className="flex items-center gap-2 flex-wrap pt-1">
-                      {newProd.images.map((imgUrl, i) => (
-                        <div key={i} className="relative group w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white">
-                          <img src={imgUrl} alt={`Gallery ${i + 1}`} className="w-full h-full object-cover" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setNewProd((prev) => {
-                                const next = (prev.images || []).filter((_, idx) => idx !== i);
-                                return { ...prev, images: next, image: prev.image === imgUrl ? (next[0] || '') : prev.image };
-                              });
-                            }}
-                            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
-                            title="Remove image"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <ProductGallery
+                    images={newProd.images || []}
+                    featured={newProd.image}
+                    onSetFeatured={(url) => setNewProd((prev) => ({ ...prev, image: url }))}
+                    onRemove={removeGalleryImage(setNewProd)}
+                  />
                 </div>
               </div>
 
@@ -5955,6 +6037,8 @@ const Admin = () => {
       )}
 
       {/* EDIT PRODUCT MODAL */}
+      <MediaPicker open={!!mediaPickerFor} onClose={() => setMediaPickerFor(null)} onSelect={attachFromLibrary} />
+
       {isEditModalOpen && editingProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto text-left">
@@ -6009,6 +6093,14 @@ const Admin = () => {
                   />
                 </div>
               </div>
+
+              <ProductUrlField
+                title={editingProduct.name}
+                slug={editingProduct.slug}
+                savedSlug={editingProduct.savedSlug}
+                touched
+                onChange={(slug) => setEditingProduct((p) => ({ ...p, slug }))}
+              />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -6130,6 +6222,14 @@ const Admin = () => {
                     <RiUploadCloud2Line className="w-4 h-4" />
                     {isUploadingEditImg ? 'Uploading...' : 'Upload Image'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerFor('edit')}
+                    className="flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  >
+                    <RiImageAddLine className="w-4 h-4" />
+                    Choose from Library
+                  </button>
                 </div>
                 {editingProduct.image && (
                   <div className="flex items-center gap-3 mt-2 p-2 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -6177,27 +6277,16 @@ const Admin = () => {
                       + Add Image
                     </button>
                   </div>
-                  {editingProduct.images && editingProduct.images.length > 0 && (
-                    <div className="flex items-center gap-2 flex-wrap pt-1">
-                      {editingProduct.images.map((imgUrl, i) => (
-                        <div key={i} className="relative group w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white">
-                          <img src={imgUrl} alt={`Gallery ${i + 1}`} className="w-full h-full object-cover" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingProduct((prev) => {
-                                const next = (prev.images || []).filter((_, idx) => idx !== i);
-                                return { ...prev, images: next, image: prev.image === imgUrl ? (next[0] || '') : prev.image };
-                              });
-                            }}
-                            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
-                            title="Remove image"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                  <ProductGallery
+                    images={editingProduct.images || []}
+                    featured={editingProduct.image}
+                    onSetFeatured={(url) => setEditingProduct((prev) => ({ ...prev, image: url }))}
+                    onRemove={removeGalleryImage(setEditingProduct)}
+                  />
+                  {editingProduct.savedImage && editingProduct.image !== editingProduct.savedImage && (
+                    <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                      Featured image changed - click Save Changes to publish it on the website.
+                    </p>
                   )}
                 </div>
               </div>

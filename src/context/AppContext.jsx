@@ -1676,43 +1676,58 @@ export const AppProvider = ({ children }) => {
       return next;
     });
 
-    // Persist directly into MySQL products table
+    // Persist directly into MySQL products table; the server confirms the final unique URL slug
     try {
-      await authFetch('/api/products', {
+      const res = await authFetch('/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(productWithId)
       });
+      const data = await res.json().catch(() => null);
+      if (data && data.success && data.slug) {
+        productWithId.slug = data.slug;
+        setProductsList((prev) => prev.map((p) => (String(p.id) === String(generatedId) ? { ...p, slug: data.slug } : p)));
+      }
     } catch (_) {}
 
     triggerToast(`Product "${productWithId.name}" (${generatedSku}) added successfully!`, 'success');
     return productWithId;
   };
 
+  // Saves to the products table first; the list only changes when the server accepted the save,
+  // so a refused URL or a conflicting edit never shows as saved. Returns { success, message }.
   const updateProduct = async (productId, updatedFields) => {
-    setProductsList((prev) => {
-      const next = prev.map((p) => (String(p.id) === String(productId) ? { ...p, ...updatedFields } : p));
-      localStorage.setItem('products', JSON.stringify(next));
-      try {
-        authFetch('/api/settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ products: next })
-        });
-      } catch (_) {}
-      return next;
-    });
-
-    // Update in MySQL products table
+    let data = null;
     try {
-      await authFetch(`/api/products/${productId}`, {
+      const res = await authFetch(`/api/products/${productId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updatedFields)
       });
-    } catch (_) {}
+      data = await res.json().catch(() => null);
+      if (!res.ok || !data || data.success === false) {
+        const message = (data && data.message) || 'The product could not be saved. Please try again.';
+        triggerToast(message, 'error');
+        return { success: false, message, code: data && data.code };
+      }
+    } catch (_) {
+      const message = 'Could not reach the server. The product was not saved.';
+      triggerToast(message, 'error');
+      return { success: false, message };
+    }
+
+    const { expectedUpdatedAt: _ignored, ...fields } = updatedFields;
+    const saved = { ...fields, ...(data.slug ? { slug: data.slug } : {}), ...(data.updatedAt ? { updatedAt: data.updatedAt } : {}) };
+    setProductsList((prev) => {
+      const next = prev.map((p) => (String(p.id) === String(productId) ? { ...p, ...saved } : p));
+      try {
+        localStorage.setItem('products', JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    });
 
     triggerToast('Product updated successfully!', 'success');
+    return { success: true, slug: data.slug, updatedAt: data.updatedAt };
   };
 
   const toggleProductBadge = (productId, badgeKey) => {

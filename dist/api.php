@@ -531,17 +531,35 @@ function slugify_text($text) {
     return $t !== '' ? $t : 'product';
 }
 
-// A slug no other product uses: name-based, then -2, -3 ...
+// Words that are site sections, never product URLs
+function is_reserved_product_slug($slug) {
+    return in_array($slug, ['product', 'products', 'new', 'edit', 'admin', 'api', 'shop', 'category', 'cart', 'checkout', 'login', 'register'], true);
+}
+
+// Who already owns this slug: 'product' (another product's current URL), 'alias' (an old URL that
+// still redirects to another product, Admin Access U05) or null when it is free for $productId.
+function product_slug_owner($pdo, $slug, $productId) {
+    $q = $pdo->prepare('SELECT 1 FROM products WHERE slug = :s AND id <> :id LIMIT 1');
+    $q->execute([':s' => $slug, ':id' => (string)($productId ?? '')]);
+    if ($q->fetchColumn()) return 'product';
+    try {
+        $h = $pdo->prepare('SELECT 1 FROM product_slug_history WHERE slug = :s AND product_id <> :id LIMIT 1');
+        $h->execute([':s' => $slug, ':id' => (string)($productId ?? '')]);
+        if ($h->fetchColumn()) return 'alias';
+    } catch (Throwable $e) {}
+    return null;
+}
+
+// A slug no other product uses (now or as an old URL): name-based, then -2, -3 ...
 function unique_product_slug($pdo, $name, $excludeId = null) {
     $base = slugify_text($name);
+    if (is_reserved_product_slug($base)) $base .= '-item';
     $slug = $base;
     $n = 2;
-    $check = $pdo->prepare('SELECT 1 FROM products WHERE slug = :s AND id <> :id LIMIT 1');
-    while (true) {
-        $check->execute([':s' => $slug, ':id' => (string)($excludeId ?? '')]);
-        if (!$check->fetchColumn()) return $slug;
+    while (product_slug_owner($pdo, $slug, $excludeId) !== null) {
         $slug = $base . '-' . $n++;
     }
+    return $slug;
 }
 
 // One-time: add the slug column and give every product a slug
@@ -560,6 +578,127 @@ try {
     }
 } catch (Throwable $e) {
     error_log('[api.php] product slugs notice: ' . $e->getMessage());
+}
+
+// ---- Media Library (Admin Access R08-R10, M05-M07) ----
+// Every image the site uses or the admin uploads gets one row. Site-hosted files (/storage/...)
+// are "upload"; supplier and other remote URLs are "external" (the site does not host them).
+function media_local_file($url) {
+    if (!preg_match('#^/(storage|uploads)/([A-Za-z0-9._/-]+)$#', (string)$url, $m) || strpos($m[2], '..') !== false) return null;
+    $file = __DIR__ . '/storage/' . ($m[1] === 'uploads' ? 'uploads/' : '') . $m[2];
+    return is_file($file) ? $file : null;
+}
+
+function media_register($pdo, $url, $altText = null) {
+    $url = trim((string)$url);
+    if ($url === '' || strlen($url) > 2000 || !preg_match('#^(https?://|/storage/|/uploads/)#i', $url)) return null;
+    $file = media_local_file($url);
+    $width = $height = $size = null;
+    $mime = null;
+    if ($file) {
+        $size = @filesize($file) ?: null;
+        $info = @getimagesize($file);
+        if ($info) { $width = $info[0]; $height = $info[1]; $mime = $info['mime'] ?? null; }
+        elseif (preg_match('/\.svg$/i', $file)) $mime = 'image/svg+xml';
+    }
+    $filename = basename(parse_url($url, PHP_URL_PATH) ?: $url);
+    $pdo->prepare('INSERT IGNORE INTO media (url, url_hash, filename, alt_text, width, height, size_bytes, mime, source)
+        VALUES (:url, :h, :f, :alt, :w, :ht, :sz, :mime, :src)')->execute([
+        ':url' => $url, ':h' => sha1($url), ':f' => mb_substr($filename, 0, 255), ':alt' => $altText !== null ? mb_substr((string)$altText, 0, 255) : null,
+        ':w' => $width, ':ht' => $height, ':sz' => $size, ':mime' => $mime, ':src' => $file ? 'upload' : 'external'
+    ]);
+    $q = $pdo->prepare('SELECT * FROM media WHERE url_hash = :h LIMIT 1');
+    $q->execute([':h' => sha1($url)]);
+    return $q->fetch() ?: null;
+}
+
+// The image list stored in products.image: JSON array, "a|b" or a single URL
+function product_image_list($raw) {
+    if (empty($raw)) return [];
+    $dec = json_decode($raw, true);
+    if (is_array($dec)) return array_values(array_filter(array_map('strval', $dec)));
+    if (strpos($raw, '|') !== false) return array_values(array_filter(array_map('trim', explode('|', $raw))));
+    return [trim($raw)];
+}
+
+// Where every image is used: [url => ["Product: ...", "Hero slide", ...]]
+function media_usage_map($pdo) {
+    $map = [];
+    $add = function ($url, $label) use (&$map) {
+        $url = trim((string)$url);
+        if ($url === '' || !preg_match('#^(https?://|/storage/|/uploads/)#i', $url)) return;
+        $map[$url][] = $label;
+    };
+    foreach ($pdo->query('SELECT name, image, color_images FROM products')->fetchAll() as $p) {
+        $label = 'Product: ' . $p['name'];
+        foreach (product_image_list($p['image']) as $u) $add($u, $label);
+        $ci = json_decode((string)$p['color_images'], true);
+        if (is_array($ci)) foreach ($ci as $u) if (is_string($u)) $add($u, $label . ' (colour)');
+    }
+    try { foreach ($pdo->query('SELECT name, image FROM categories')->fetchAll() as $c) $add($c['image'], 'Category: ' . $c['name']); } catch (Throwable $e) {}
+    try { foreach ($pdo->query('SELECT title, image FROM blogs')->fetchAll() as $b) $add($b['image'], 'Blog: ' . $b['title']); } catch (Throwable $e) {}
+    // Settings (hero, promo, logo, pages, SEO share image ...). The old "products" copy is skipped.
+    $walk = function ($value, $label, $key) use (&$walk, $add) {
+        if (is_array($value)) { foreach ($value as $k => $v) $walk($v, $label, is_string($k) ? $k : $key); return; }
+        if (is_string($value) && preg_match('/image|img|logo|banner|photo|picture|favicon/i', (string)$key)) $add($value, $label);
+    };
+    $names = ['heroSlides' => 'Hero slide', 'promoBanner' => 'Promo banner', 'logoUrl' => 'Logo', 'pageContent' => 'Pages', 'seo' => 'SEO share image', 'features' => 'Features bar'];
+    foreach ($pdo->query("SELECT `key`, `value` FROM settings")->fetchAll() as $s) {
+        if ($s['key'] === 'products' || strpos($s['key'], 'migration_') === 0) continue;
+        $dec = json_decode((string)$s['value'], true);
+        $label = $names[$s['key']] ?? ('Settings: ' . $s['key']);
+        if (is_array($dec)) $walk($dec, $label, $s['key']);
+        else $walk((string)$s['value'], $label, $s['key']);
+    }
+    return $map;
+}
+
+function media_row_out($r, $usage) {
+    $used = $usage[$r['url']] ?? [];
+    return [
+        'id' => (int)$r['id'], 'url' => $r['url'], 'filename' => $r['filename'], 'altText' => $r['alt_text'] ?? '',
+        'width' => $r['width'] !== null ? (int)$r['width'] : null, 'height' => $r['height'] !== null ? (int)$r['height'] : null,
+        'size' => $r['size_bytes'] !== null ? (int)$r['size_bytes'] : null, 'mime' => $r['mime'], 'source' => $r['source'],
+        'createdAt' => $r['created_at'], 'usedCount' => count($used), 'usedBy' => array_slice(array_values(array_unique($used)), 0, 8)
+    ];
+}
+
+// One-time (Admin Access sheet, Dec 2026): old-URL history, edit timestamps, Media Library + backfill
+try {
+    $accessDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_admin_access_2026_12' LIMIT 1")->fetchColumn();
+    if (!$accessDone) {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS product_slug_history (
+            slug VARCHAR(191) NOT NULL PRIMARY KEY,
+            product_id VARCHAR(64) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_psh_product (product_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        try { $pdo->exec("ALTER TABLE products ADD COLUMN updated_at TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP"); } catch (Throwable $e) {}
+        $pdo->exec("CREATE TABLE IF NOT EXISTS media (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            url TEXT NOT NULL,
+            url_hash CHAR(40) NOT NULL UNIQUE,
+            filename VARCHAR(255) NULL,
+            alt_text VARCHAR(255) NULL,
+            width INT NULL,
+            height INT NULL,
+            size_bytes INT NULL,
+            mime VARCHAR(60) NULL,
+            source VARCHAR(20) NOT NULL DEFAULT 'external',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // Backfill: every image already used on the site, plus files already in storage/uploads
+        // Loose files first, images in use last: the library lists newest first, so what the site
+        // actually uses appears at the top
+        foreach (glob(__DIR__ . '/storage/uploads/*') ?: [] as $f) {
+            if (preg_match('/\.(jpe?g|png|webp|gif|avif|svg)$/i', $f)) media_register($pdo, '/storage/uploads/' . basename($f));
+        }
+        $pdo->exec('UPDATE media SET created_at = created_at - INTERVAL 1 MINUTE');
+        foreach (array_keys(media_usage_map($pdo)) as $u) media_register($pdo, $u);
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_admin_access_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] admin access setup notice: ' . $e->getMessage());
 }
 
 // One-time brand cleanup (Dec 2026, task D1): the settings still carried the AeroStore template.
@@ -981,20 +1120,45 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 header('Content-Type: application/json; charset=utf-8');
 
-// GET /product/<uuid> (rewritten here by .htaccess, task D5): 301 to /product/<slug>.
-// Without a slug the normal app page is served, so the link never breaks.
-if ($method === 'GET' && preg_match('#^/product/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/?$#', $path, $pm)) {
+// GET /product/<anything> (rewritten here by .htaccess; tasks D5 + Admin Access R04/R06, U07/U11):
+// - current slug            -> the app page, 200
+// - product UUID or old slug -> one 301 straight to the current /product/<slug> (no chains)
+// - unknown                  -> the app page with a real 404 status
+if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/?$#', $path, $pm)) {
+    $ref = rawurldecode($pm[1]);
+    $status = 404;
     try {
-        $q = $pdo->prepare('SELECT slug FROM products WHERE id = :id LIMIT 1');
-        $q->execute([':id' => $pm[1]]);
-        $slug = $q->fetchColumn();
-        if ($slug) {
-            header('Location: https://vantadubai.com/product/' . rawurlencode($slug), true, 301);
-            exit;
+        $q = $pdo->prepare('SELECT id, slug FROM products WHERE slug = :s OR id = :id LIMIT 1');
+        $q->execute([':s' => $ref, ':id' => $ref]);
+        $row = $q->fetch();
+        if (!$row) {
+            try {
+                // Two lookups instead of a JOIN: the tables may use different collations
+                $h = $pdo->prepare('SELECT product_id FROM product_slug_history WHERE slug = :s LIMIT 1');
+                $h->execute([':s' => $ref]);
+                $ownerId = $h->fetchColumn();
+                if ($ownerId !== false) {
+                    $p2 = $pdo->prepare('SELECT id, slug FROM products WHERE id = :id LIMIT 1');
+                    $p2->execute([':id' => (string)$ownerId]);
+                    $row = $p2->fetch();
+                }
+            } catch (Throwable $e) {}
         }
-    } catch (Throwable $e) {}
+        if ($row) {
+            if (!empty($row['slug']) && $row['slug'] !== $ref) {
+                $qs = $_SERVER['QUERY_STRING'] ?? '';
+                header('Location: https://vantadubai.com/product/' . rawurlencode($row['slug']) . ($qs !== '' ? '?' . $qs : ''), true, 301);
+                exit;
+            }
+            $status = 200;
+        }
+    } catch (Throwable $e) {
+        $status = 200; // database trouble: let the app try, never show a false 404
+    }
+    http_response_code($status);
     header('Content-Type: text/html; charset=utf-8');
-    readfile(__DIR__ . '/index.html');
+    header('Cache-Control: no-cache, no-store, must-revalidate');
+    if ($method === 'GET') readfile(__DIR__ . '/index.html');
     exit;
 }
 
@@ -1066,8 +1230,18 @@ if (preg_match('#^/api/admin-import-products/?$#', $path)) {
             echo json_encode(['success' => false, 'message' => 'update_products_new.sql not found']);
             exit;
         }
+        $importBody = json_decode($input, true) ?: [];
+        // Admin Access R11 / M12: the supplier file owns price, stock, SKU, brand, category and colours.
+        // Title, URL, description, images, alt text, badges and charge switches edited on this site
+        // are kept, unless the admin explicitly asks to overwrite them ("overwriteContent": true).
+        $keepCols = ['name', 'slug', 'description', 'image', 'alt_text', 'color_images', 'is_featured', 'is_bestseller', 'is_new', 'charge_delivery', 'charge_tax'];
+        $existingCols = array_column($pdo->query('SHOW COLUMNS FROM products')->fetchAll(), 'Field');
+        $keepCols = array_values(array_intersect($keepCols, $existingCols));
+        $before = empty($importBody['overwriteContent'])
+            ? $pdo->query('SELECT id, ' . implode(', ', $keepCols) . ' FROM products')->fetchAll()
+            : [];
         $sql = file_get_contents($sqlFile);
-        $statements = explode(";\n", $sql);
+        $statements = preg_split('/;\s*\r?\n/', $sql); // Windows (CRLF) or Unix line endings
         $pdo->beginTransaction();
         foreach ($statements as $st) {
             $st = trim($st);
@@ -1075,12 +1249,31 @@ if (preg_match('#^/api/admin-import-products/?$#', $path)) {
                 $pdo->exec($st);
             }
         }
-        $pdo->commit();
+        if ($pdo->inTransaction()) $pdo->commit(); // TRUNCATE in the file commits implicitly
+        $kept = 0;
+        if ($before) {
+            $restore = $pdo->prepare('UPDATE products SET ' . implode(', ', array_map(fn($c) => "$c = :$c", $keepCols)) . ' WHERE id = :id');
+            foreach ($before as $row) {
+                $params = [':id' => $row['id']];
+                foreach ($keepCols as $c) $params[":$c"] = $row[$c];
+                $restore->execute($params);
+                $kept += $restore->rowCount() > 0 ? 1 : 0;
+            }
+        }
+        // New products from the file get a readable URL too
+        if (in_array('slug', $existingCols, true)) {
+            $set = $pdo->prepare('UPDATE products SET slug = :s WHERE id = :id');
+            foreach ($pdo->query("SELECT id, name FROM products WHERE slug IS NULL OR slug = ''")->fetchAll() as $r) {
+                $set->execute([':s' => unique_product_slug($pdo, $r['name'], $r['id']), ':id' => $r['id']]);
+            }
+        }
+        @unlink(__DIR__ . '/storage/cache/sitemap.xml');
         $count = $pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
         echo json_encode([
             'success' => true,
-            'message' => "Successfully imported all products! Total products now in database: {$count}",
-            'count' => (int)$count
+            'message' => "Successfully imported all products! Total products now in database: {$count}. Site-edited content kept for {$kept} products.",
+            'count' => (int)$count,
+            'keptContent' => $kept
         ]);
         exit;
     } catch (Throwable $e) {
@@ -1166,6 +1359,7 @@ if ($method === 'GET' && preg_match('#^/api/products/?$#', $path)) {
                 'chargeDelivery' => !array_key_exists('charge_delivery', $r) || $r['charge_delivery'] === null ? true : (bool)$r['charge_delivery'],
                 'chargeTax' => array_key_exists('charge_tax', $r) && $r['charge_tax'] !== null ? (bool)$r['charge_tax'] : false,
                 'slug' => $r['slug'] ?? null,
+                'updatedAt' => $r['updated_at'] ?? null,
                 'createdAt' => $r['created_at']
             ];
         }, $rows);
@@ -1402,6 +1596,7 @@ if ($method === 'GET' && preg_match('#^/api/products/([^/]+)$#', $path, $matches
                 'chargeDelivery' => !array_key_exists('charge_delivery', $r) || $r['charge_delivery'] === null ? true : (bool)$r['charge_delivery'],
                 'chargeTax' => array_key_exists('charge_tax', $r) && $r['charge_tax'] !== null ? (bool)$r['charge_tax'] : false,
                 'slug' => $r['slug'] ?? null,
+                'updatedAt' => $r['updated_at'] ?? null,
                 'createdAt' => $r['created_at']
             ];
             echo json_encode(['success' => true, 'product' => $product]);
@@ -1455,9 +1650,11 @@ if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
             ':is_new' => isset($body['isNewArrival']) ? (!empty($body['isNewArrival']) ? 1 : 0) : 1,
             ':charge_delivery' => (isset($body['chargeDelivery']) && $body['chargeDelivery'] === false) ? 0 : 1,
             ':charge_tax' => (isset($body['chargeTax']) && $body['chargeTax'] === true) ? 1 : 0,
-            ':slug' => unique_product_slug($pdo, !empty($body['slug']) ? $body['slug'] : $body['name'], $id)
+            ':slug' => ($newProductSlug = unique_product_slug($pdo, !empty($body['slug']) ? $body['slug'] : $body['name'], $id))
         ]);
-        echo json_encode(['success' => true, 'id' => $id, 'sku' => $sku]);
+        foreach ($imagesArr as $u) { try { media_register($pdo, $u); } catch (Throwable $e) {} }
+        @unlink(__DIR__ . '/storage/cache/sitemap.xml');
+        echo json_encode(['success' => true, 'id' => $id, 'sku' => $sku, 'slug' => $newProductSlug]);
         exit;
     } catch (Exception $e) {
         server_error($e);
@@ -1522,6 +1719,47 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/products/([
         $colorsVal = isset($body['colors']) ? (is_array($body['colors']) ? json_encode($body['colors']) : (string)$body['colors']) : null;
         $colorImagesVal = isset($body['colorImages']) ? (is_string($body['colorImages']) ? $body['colorImages'] : json_encode($body['colorImages'])) : null;
 
+        $curQ = $pdo->prepare('SELECT id, slug, updated_at FROM products WHERE id = :id LIMIT 1');
+        $curQ->execute([':id' => $prodId]);
+        $current = $curQ->fetch();
+        if (!$current) deny(404, 'Product not found.');
+
+        // Someone saved this product after this editor opened it (Admin Access M03 / T12)
+        if (!empty($body['expectedUpdatedAt']) && !empty($current['updated_at'])
+            && strtotime((string)$current['updated_at']) !== strtotime((string)$body['expectedUpdatedAt'])) {
+            http_response_code(409);
+            echo json_encode(['success' => false, 'code' => 'stale', 'message' => 'This product was changed by someone else after you opened it. Close the editor and open it again to see the latest version.']);
+            exit;
+        }
+
+        // URL slug: only changes when the admin edits it (a title change never moves the URL, U04).
+        // The old URL is kept as a permanent 301 alias, reserved for this product (U05, U07).
+        $newSlug = null;
+        if (isset($body['slug']) && is_string($body['slug'])) {
+            $wanted = strtolower(trim($body['slug']));
+            if ($wanted === '') deny(400, 'The URL slug cannot be empty.');
+            $clean = slugify_text($wanted);
+            if ($clean !== $wanted) deny(400, 'The URL slug can only use lowercase letters, numbers and single hyphens. Suggested: ' . $clean);
+            if (is_reserved_product_slug($clean)) deny(400, '"' . $clean . '" is reserved for a site section. Please choose another URL slug.');
+            if ($clean !== (string)$current['slug']) {
+                $owner = product_slug_owner($pdo, $clean, $prodId);
+                if ($owner === 'product') deny(409, 'Another product already uses the URL /product/' . $clean . '. Please choose another.');
+                if ($owner === 'alias') deny(409, 'The URL /product/' . $clean . ' used to belong to another product and still redirects there. Please choose another.');
+                $newSlug = $clean;
+            }
+        }
+
+        $pdo->beginTransaction();
+        if ($newSlug !== null) {
+            if (!empty($current['slug'])) {
+                $pdo->prepare('INSERT INTO product_slug_history (slug, product_id) VALUES (:s, :id) ON DUPLICATE KEY UPDATE product_id = VALUES(product_id)')
+                    ->execute([':s' => $current['slug'], ':id' => $prodId]);
+            }
+            // Taking back one of its own old URLs: it is the current URL again, not an alias
+            $pdo->prepare('DELETE FROM product_slug_history WHERE slug = :s AND product_id = :id')->execute([':s' => $newSlug, ':id' => $prodId]);
+            $pdo->prepare('UPDATE products SET slug = :s WHERE id = :id')->execute([':s' => $newSlug, ':id' => $prodId]);
+        }
+
         $stmt = $pdo->prepare("UPDATE products SET
             sku = COALESCE(:sku, sku),
             name = COALESCE(:name, name),
@@ -1559,9 +1797,21 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/products/([
             ':charge_tax' => isset($body['chargeTax']) ? ($body['chargeTax'] ? 1 : 0) : null,
             ':id' => $prodId
         ]);
-        echo json_encode(['success' => true, 'message' => 'Product updated']);
+        // Always move the edit time, even when the values are the same, so other open editors see it
+        try { $pdo->prepare('UPDATE products SET updated_at = CURRENT_TIMESTAMP WHERE id = :id')->execute([':id' => $prodId]); } catch (Throwable $e) {}
+        $pdo->commit();
+
+        if ($newSlug !== null) @unlink(__DIR__ . '/storage/cache/sitemap.xml');
+        if ($imagesArr !== null) {
+            foreach ($imagesArr as $u) { try { media_register($pdo, $u); } catch (Throwable $e) {} }
+        }
+        $after = $pdo->prepare('SELECT slug, updated_at FROM products WHERE id = :id');
+        $after->execute([':id' => $prodId]);
+        $a = $after->fetch() ?: [];
+        echo json_encode(['success' => true, 'message' => 'Product updated', 'slug' => $a['slug'] ?? null, 'updatedAt' => $a['updated_at'] ?? null]);
         exit;
     } catch (Exception $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         server_error($e);
     }
 }
@@ -1717,6 +1967,9 @@ function store_uploaded_image($file, $prefix) {
     if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $filename)) {
         deny(500, 'Failed to save the uploaded file on the server.');
     }
+    // Every upload appears in the Media Library once (Admin Access R10)
+    global $pdo;
+    try { media_register($pdo, '/storage/uploads/' . $filename); } catch (Throwable $e) {}
     return '/storage/uploads/' . $filename;
 }
 
@@ -1801,6 +2054,129 @@ if ($method === 'POST' && preg_match('#^/api/settings/upload-image/?$#', $path))
 }
 
 // ==========================================
+// 4.5. MEDIA LIBRARY (admin, Admin Access R08-R10, R19, M04-M08)
+// ==========================================
+// GET /api/media?q=&source=upload|external&used=used|unused&page=1&per=48
+if ($method === 'GET' && preg_match('#^/api/media/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $usage = media_usage_map($pdo);
+        $rows = $pdo->query('SELECT * FROM media ORDER BY created_at DESC, id DESC')->fetchAll();
+        $q = mb_strtolower(trim((string)($_GET['q'] ?? '')));
+        $source = (string)($_GET['source'] ?? '');
+        $used = (string)($_GET['used'] ?? '');
+        $items = [];
+        foreach ($rows as $r) {
+            $item = media_row_out($r, $usage);
+            if ($source !== '' && $item['source'] !== $source) continue;
+            if ($used === 'used' && $item['usedCount'] === 0) continue;
+            if ($used === 'unused' && $item['usedCount'] > 0) continue;
+            if ($q !== '') {
+                $hay = mb_strtolower($item['url'] . ' ' . $item['filename'] . ' ' . $item['altText'] . ' ' . implode(' ', $item['usedBy']));
+                if (mb_strpos($hay, $q) === false) continue;
+            }
+            $items[] = $item;
+        }
+        // Newest first; among images added at the same time, the ones in use come first
+        usort($items, function ($a, $b) {
+            $t = strcmp((string)$b['createdAt'], (string)$a['createdAt']);
+            if ($t !== 0) return $t;
+            if (($a['usedCount'] > 0) !== ($b['usedCount'] > 0)) return $a['usedCount'] > 0 ? -1 : 1;
+            return $b['id'] <=> $a['id'];
+        });
+        $per = max(12, min(120, (int)($_GET['per'] ?? 48)));
+        $total = count($items);
+        $pages = max(1, (int)ceil($total / $per));
+        $page = max(1, min($pages, (int)($_GET['page'] ?? 1)));
+        echo json_encode(['success' => true, 'items' => array_slice($items, ($page - 1) * $per, $per),
+            'total' => $total, 'page' => $page, 'pages' => $pages, 'all' => count($rows)]);
+        exit;
+    } catch (Throwable $e) {
+        server_error($e);
+    }
+}
+
+// POST /api/media (multipart "image"): upload a new file into the library
+if ($method === 'POST' && preg_match('#^/api/media/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $url = store_uploaded_image($_FILES['image'] ?? null, 'media');
+    $row = media_register($pdo, $url, $_POST['altText'] ?? null);
+    if (!$row) deny(500, 'The file was saved but could not be added to the Media Library.');
+    echo json_encode(['success' => true, 'item' => media_row_out($row, media_usage_map($pdo))]);
+    exit;
+}
+
+// POST /api/media/register {url, altText?}: add an existing image address (e.g. a supplier image)
+if ($method === 'POST' && preg_match('#^/api/media/register/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $body = json_decode($input, true) ?: [];
+    $url = trim((string)($body['url'] ?? ''));
+    if (!preg_match('#^(https?://[^\s]+|/storage/[^\s]+|/uploads/[^\s]+)$#i', $url)) deny(400, 'Enter a full image address starting with https:// or /storage/.');
+    $row = media_register($pdo, $url, $body['altText'] ?? null);
+    if (!$row) deny(400, 'This image address could not be added.');
+    echo json_encode(['success' => true, 'item' => media_row_out($row, media_usage_map($pdo))]);
+    exit;
+}
+
+// PUT /api/media/:id {altText}: default alt text for the file
+if ($method === 'PUT' && preg_match('#^/api/media/([0-9]+)/?$#', $path, $mm)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $body = json_decode($input, true) ?: [];
+    $pdo->prepare('UPDATE media SET alt_text = :a WHERE id = :id')->execute([':a' => mb_substr(trim((string)($body['altText'] ?? '')), 0, 255), ':id' => (int)$mm[1]]);
+    $q = $pdo->prepare('SELECT * FROM media WHERE id = :id');
+    $q->execute([':id' => (int)$mm[1]]);
+    $row = $q->fetch();
+    if (!$row) deny(404, 'Media item not found.');
+    echo json_encode(['success' => true, 'item' => media_row_out($row, media_usage_map($pdo))]);
+    exit;
+}
+
+// DELETE /api/media/:id: only when nothing uses it (in-use files are protected, M08)
+if ($method === 'DELETE' && preg_match('#^/api/media/([0-9]+)/?$#', $path, $mm)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $q = $pdo->prepare('SELECT * FROM media WHERE id = :id');
+    $q->execute([':id' => (int)$mm[1]]);
+    $row = $q->fetch();
+    if (!$row) deny(404, 'Media item not found.');
+    $used = media_usage_map($pdo)[$row['url']] ?? [];
+    if ($used) {
+        http_response_code(409);
+        echo json_encode(['success' => false, 'message' => 'This image is still used by: ' . implode(', ', array_slice(array_unique($used), 0, 5)) . '. Remove it there first.', 'usedBy' => array_values(array_unique($used))]);
+        exit;
+    }
+    $pdo->prepare('DELETE FROM media WHERE id = :id')->execute([':id' => (int)$mm[1]]);
+    $file = media_local_file($row['url']);
+    if ($file && strpos(realpath($file) ?: '', realpath(__DIR__ . '/storage/uploads') ?: '#') === 0) @unlink($file);
+    echo json_encode(['success' => true]);
+    exit;
+}
+
+// GET /api/admin/product-urls: CSV of every product's URL, old URL and earlier slugs (R05, T08)
+if ($method === 'GET' && preg_match('#^/api/admin/product-urls/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $hist = [];
+    try {
+        foreach ($pdo->query('SELECT slug, product_id FROM product_slug_history ORDER BY created_at')->fetchAll() as $h) $hist[$h['product_id']][] = $h['slug'];
+    } catch (Throwable $e) {}
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="vanta-dubai-product-urls-' . date('Y-m-d') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, ['Product ID', 'SKU', 'Title', 'Old URL (301)', 'Current URL', 'Earlier slugs (301)', 'Status']);
+    foreach ($pdo->query('SELECT id, sku, name, slug FROM products ORDER BY created_at DESC, id DESC')->fetchAll() as $p) {
+        fputcsv($out, [
+            $p['id'], $p['sku'], $p['name'],
+            'https://vantadubai.com/product/' . $p['id'],
+            $p['slug'] ? 'https://vantadubai.com/product/' . $p['slug'] : '',
+            implode(' ', $hist[$p['id']] ?? []),
+            $p['slug'] ? 'OK' : 'Missing slug'
+        ]);
+    }
+    fclose($out);
+    exit;
+}
+
+// ==========================================
 // 4b. POST /api/upload (Image Upload for Blogs & Store)
 // ==========================================
 if ($method === 'POST' && preg_match('#^/api/upload/?$#', $path)) {
@@ -1844,6 +2220,7 @@ if ($method === 'POST' && preg_match('#^/api/upload/?$#', $path)) {
         deny(500, 'Failed to save uploaded file on server.');
     }
     $webUrl = '/uploads/blogs/' . $filename;
+    try { media_register($pdo, $webUrl); } catch (Throwable $e) {}
     echo json_encode([
         'success' => true,
         'imageUrl' => $webUrl,
