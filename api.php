@@ -667,6 +667,17 @@ function media_row_out($r, $usage) {
 try {
     $accessDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_admin_access_2026_12' LIMIT 1")->fetchColumn();
     if (!$accessDone) {
+        // The image backfill can take a while on a big catalogue: finish it even if the visitor leaves
+        @set_time_limit(300);
+        @ignore_user_abort(true);
+        $accessStep = 'start';
+        register_shutdown_function(function () use (&$accessStep) {
+            $err = error_get_last();
+            if ($err && in_array($err['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+                @file_put_contents(__DIR__ . '/storage/cache/admin_access_error.txt', date('c') . " step=$accessStep FATAL " . $err['message'] . "\n", FILE_APPEND);
+            }
+        });
+        $accessStep = 'slug history table';
         $pdo->exec("CREATE TABLE IF NOT EXISTS product_slug_history (
             slug VARCHAR(191) NOT NULL PRIMARY KEY,
             product_id VARCHAR(64) NOT NULL,
@@ -674,6 +685,7 @@ try {
             INDEX idx_psh_product (product_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         try { $pdo->exec("ALTER TABLE products ADD COLUMN updated_at TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP"); } catch (Throwable $e) {}
+        $accessStep = 'media table';
         $pdo->exec("CREATE TABLE IF NOT EXISTS media (
             id INT AUTO_INCREMENT PRIMARY KEY,
             url TEXT NOT NULL,
@@ -690,15 +702,21 @@ try {
         // Backfill: every image already used on the site, plus files already in storage/uploads
         // Loose files first, images in use last: the library lists newest first, so what the site
         // actually uses appears at the top
+        $accessStep = 'uploaded files';
         foreach (glob(__DIR__ . '/storage/uploads/*') ?: [] as $f) {
             if (preg_match('/\.(jpe?g|png|webp|gif|avif|svg)$/i', $f)) media_register($pdo, '/storage/uploads/' . basename($f));
         }
         $pdo->exec('UPDATE media SET created_at = created_at - INTERVAL 1 MINUTE');
+        $accessStep = 'images in use';
         foreach (array_keys(media_usage_map($pdo)) as $u) media_register($pdo, $u);
+        $accessStep = 'done';
         $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_admin_access_2026_12', 'true')");
     }
 } catch (Throwable $e) {
     error_log('[api.php] admin access setup notice: ' . $e->getMessage());
+    // No server log is available on the hosting: keep the reason in a private file (storage/cache is blocked from the web)
+    @mkdir(__DIR__ . '/storage/cache', 0755, true);
+    @file_put_contents(__DIR__ . '/storage/cache/admin_access_error.txt', date('c') . ' step=' . ($accessStep ?? '?') . ' ' . $e->getMessage() . "\n", FILE_APPEND);
 }
 
 // One-time brand cleanup (Dec 2026, task D1): the settings still carried the AeroStore template.
