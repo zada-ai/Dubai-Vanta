@@ -3,6 +3,13 @@ Allow: /
 
 # Private, account and checkout pages
 Disallow: /admin
+# The pages load their products, categories and text from these public read-only addresses;
+# Google must be able to fetch them to see the page content. Everything else under /api/ stays private.
+Allow: /api/products
+Allow: /api/categories
+Allow: /api/settings
+Allow: /api/blogs
+Allow: /api/reviews
 Disallow: /api/
 Disallow: /cart
 Disallow: /checkout
