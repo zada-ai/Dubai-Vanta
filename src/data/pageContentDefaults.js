@@ -117,7 +117,41 @@ export const defaultPageContent = {
   },
   // Policy pages (task D7). The SEO team writes the text from verified facts only,
   // in Admin > Pages. Until then the page says it is being prepared; nothing is invented.
-  privacy: { bannerTitle: 'Privacy Policy', bannerSubtitle: 'How Vanta Dubai collects, uses and protects your information.', bannerImage: '', body: '' },
+  // The privacy text only describes what this website really does (checked in the code, Dec 2026):
+  // checkout fields, accounts and Google sign-in, order emails, contact form, reviews, browser
+  // storage, Google AdSense and Google Fonts. Edit it in Admin > Pages > Privacy if anything changes.
+  privacy: {
+    bannerTitle: 'Privacy Policy',
+    bannerSubtitle: 'How Vanta Dubai collects, uses and protects your information.',
+    bannerImage: '',
+    body: [
+      'Last updated: 5 December 2026',
+      'This Privacy Policy explains what information Vanta Dubai (vantadubai.com) collects when you visit our website or place an order, how we use it and the choices you have.',
+      '## Information we collect',
+      '- Order details: when you place an order we collect your full name, phone number, email address, emirate and delivery address, and the products you order.\n- Account details: if you create an account we keep your name, email address and a securely encrypted password. If you sign in with Google, we receive your name, email address and profile picture from Google.\n- Messages: if you use our contact form we receive your name, email address and message.\n- Reviews: if you write a product review we publish the name, rating and comment you give us.\n- Technical information: like most websites, our server records basic technical data such as your IP address and browser type to keep the site secure and working.',
+      '## How we use your information',
+      '- To process, deliver and support your orders, including cash on delivery.\n- To send you emails about your order, for example when it is confirmed or its status changes.\n- To reply to your messages and support requests.\n- To keep your account signed in and secure, and to protect the website against misuse.\n- To improve our website and product range.',
+      'We do not sell your personal information.',
+      '## Sharing your information',
+      'We share your information only when it is needed to serve you: with the people who deliver your order, with the companies that host our website and send our emails, and with authorities when the law requires it.',
+      '## Cookies and browser storage',
+      'Our website uses cookies and your browser\'s local storage to keep you signed in, remember your cart and settings such as dark mode, and make the site work correctly.',
+      '## Advertising (Google AdSense)',
+      'We use Google AdSense to show advertisements. Google and its partners use cookies to show ads based on your previous visits to this and other websites. You can turn off personalised advertising in Google\'s Ads Settings (adssettings.google.com) and learn more at www.aboutads.info. To learn how Google uses information from sites that use its services, see policies.google.com/technologies/partner-sites.',
+      '## Third-party services',
+      'Our website loads fonts from Google Fonts and offers sign-in with Google. These services are provided by Google under its own privacy policy (policies.google.com/privacy).',
+      '## Keeping your information safe',
+      'Our website uses an encrypted (HTTPS) connection, passwords are stored in encrypted form, and access to order and customer data is limited to authorised staff.',
+      '## How long we keep your information',
+      'We keep order and account information for as long as it is needed to handle your orders, provide support and meet our legal and accounting obligations.',
+      '## Your choices and rights',
+      'You can ask us to access, correct or delete your personal information, or to close your account, by contacting us through our Contact page. You can also clear cookies and site data in your browser at any time.',
+      '## Changes to this policy',
+      'We may update this policy from time to time. The date at the top of this page shows when it was last changed.',
+      '## Contact us',
+      'If you have any questions about this Privacy Policy, please contact us through the Contact page on vantadubai.com.'
+    ].join('\n\n')
+  },
   terms: { bannerTitle: 'Terms of Service', bannerSubtitle: 'The terms that apply when you shop at Vanta Dubai.', bannerImage: '', body: '' },
   shipping: { bannerTitle: 'Shipping Policy', bannerSubtitle: 'Delivery areas, charges and times across the UAE.', bannerImage: '', body: '' },
   returns: { bannerTitle: 'Returns & Refunds', bannerSubtitle: 'How to return an item and how refunds work.', bannerImage: '', body: '' }
