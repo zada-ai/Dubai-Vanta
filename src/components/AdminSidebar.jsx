@@ -68,12 +68,31 @@ const NAV_GROUPS = [
   }
 ];
 
-// SEO / editor accounts only see the content tools
-const SEO_ITEM_IDS = ['overview', 'blogs', 'seo'];
-
 export const ADMIN_TAB_TITLES = Object.fromEntries(
   NAV_GROUPS.flatMap((g) => g.items.map((i) => [i.id, i.label]))
 );
+
+export const ALL_ADMIN_PAGES = NAV_GROUPS.flatMap((g) =>
+  g.items.map((i) => ({ id: i.id, label: i.label, group: g.title, superOnly: Boolean(i.superOnly) }))
+);
+
+const SUPER_ONLY_IDS = new Set(ALL_ADMIN_PAGES.filter((p) => p.superOnly).map((p) => p.id));
+
+// SEO / editor accounts default tools when no custom allowedPages is assigned
+const SEO_ITEM_IDS = ['overview', 'blogs', 'seo'];
+
+export const canUserAccessTab = (user, tabId) => {
+  if (!user) return false;
+  const role = user.role || 'customer';
+  if (role === 'superadmin') return true;
+  if (Array.isArray(user.allowedPages)) {
+    return user.allowedPages.includes(tabId);
+  }
+  if (role === 'supermanager') return true;
+  if (role === 'seo' || role === 'editor') return SEO_ITEM_IDS.includes(tabId);
+  if (role === 'admin') return !SUPER_ONLY_IDS.has(tabId);
+  return false;
+};
 
 const AdminSidebar = ({
   activeTab,
@@ -91,6 +110,7 @@ const AdminSidebar = ({
   const groups = NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
+      if (user) return canUserAccessTab(user, item.id);
       if (isSeoUser) return SEO_ITEM_IDS.includes(item.id);
       if (item.superOnly) return canManageUsers;
       return true;

@@ -1104,9 +1104,32 @@ function current_user($pdo) {
         $payload = verify_jwt_hs256($_COOKIE['refreshToken'], $refreshSecret);
     }
 
+function decode_allowed_pages($raw) {
+    if (is_array($raw)) return array_values(array_filter(array_map('strval', $raw)));
+    if (!is_string($raw) || trim($raw) === '') return null;
+    $dec = json_decode($raw, true);
+    if (!is_array($dec)) return null;
+    return array_values(array_filter(array_map('strval', $dec)));
+}
+
+function ensure_users_allowed_pages_column($pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM users LIKE 'allowed_pages'")->fetch();
+        if (!$col) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN allowed_pages TEXT NULL");
+        }
+    } catch (Throwable $e) {
+        // Ignore if already exists or lack alter permission
+    }
+}
+
     // 4. Resolve user from verified token payload
     if ($payload && (!empty($payload['id']) || !empty($payload['email']))) {
-        $stmt = $pdo->prepare('SELECT id, name, email, role, phone, avatar FROM users WHERE id = :id OR LOWER(email) = LOWER(:email) LIMIT 1');
+        ensure_users_allowed_pages_column($pdo);
+        $stmt = $pdo->prepare('SELECT id, name, email, role, phone, avatar, allowed_pages FROM users WHERE id = :id OR LOWER(email) = LOWER(:email) LIMIT 1');
         $stmt->execute([
             ':id' => $payload['id'] ?? 0,
             ':email' => $payload['email'] ?? ''
@@ -1114,6 +1137,7 @@ function current_user($pdo) {
         $u = $stmt->fetch();
         if ($u) {
             $u['uid'] = (string)$u['id'];
+            $u['allowedPages'] = decode_allowed_pages($u['allowed_pages'] ?? null);
             return $u;
         }
     }
@@ -2742,7 +2766,8 @@ if ($method === 'POST' && preg_match('#^/api/auth/login/?$#', $path)) {
                 'name' => $user['name'],
                 'email' => $user['email'],
                 'role' => $user['role'],
-                'avatar' => $user['avatar'] ?? null
+                'avatar' => $user['avatar'] ?? null,
+                'allowedPages' => decode_allowed_pages($user['allowed_pages'] ?? null)
             ]
         ]);
         exit;
@@ -2875,7 +2900,8 @@ if ($method === 'POST' && preg_match('#^/api/auth/google/?$#', $path)) {
                 'name' => $user['name'],
                 'email' => $user['email'],
                 'role' => $user['role'],
-                'avatar' => $user['avatar'] ?? null
+                'avatar' => $user['avatar'] ?? null,
+                'allowedPages' => decode_allowed_pages($user['allowed_pages'] ?? null)
             ]
         ]);
         exit;
@@ -2911,7 +2937,8 @@ if ($method === 'POST' && preg_match('#^/api/auth/refresh/?$#', $path)) {
     }
 
     try {
-        $stmt = $pdo->prepare('SELECT id, name, email, role, avatar FROM users WHERE id = :id LIMIT 1');
+        ensure_users_allowed_pages_column($pdo);
+        $stmt = $pdo->prepare('SELECT id, name, email, role, avatar, allowed_pages FROM users WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $payload['id']]);
         $user = $stmt->fetch();
         if (!$user) {
@@ -2962,7 +2989,8 @@ if ($method === 'POST' && preg_match('#^/api/auth/refresh/?$#', $path)) {
                 'name' => $user['name'],
                 'email' => $user['email'],
                 'role' => $user['role'],
-                'avatar' => $user['avatar'] ?? null
+                'avatar' => $user['avatar'] ?? null,
+                'allowedPages' => decode_allowed_pages($user['allowed_pages'] ?? null)
             ]
         ]);
         exit;
@@ -3101,7 +3129,8 @@ if ($method === 'GET' && preg_match('#^/api/auth/users/?$#', $path)) {
     $authUser = current_user($pdo);
     if (!is_admin_user($authUser)) deny(403, 'Admin privileges required to view users.');
     try {
-        $stmt = $pdo->query("SELECT id, name, email, role, phone, avatar, created_at FROM users ORDER BY created_at DESC, id DESC");
+        ensure_users_allowed_pages_column($pdo);
+        $stmt = $pdo->query("SELECT id, name, email, role, phone, avatar, allowed_pages, created_at FROM users ORDER BY created_at DESC, id DESC");
         $rows = $stmt->fetchAll();
         $users = array_map(function($u) {
             return [
@@ -3112,10 +3141,143 @@ if ($method === 'GET' && preg_match('#^/api/auth/users/?$#', $path)) {
                 'role' => $u['role'] ?? 'customer',
                 'phone' => $u['phone'] ?? '',
                 'avatar' => $u['avatar'] ?? null,
+                'allowedPages' => decode_allowed_pages($u['allowed_pages'] ?? null),
                 'created_at' => $u['created_at'] ?? null
             ];
         }, $rows);
         echo json_encode(['success' => true, 'count' => count($users), 'users' => $users]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// 7.4.2b. POST /api/auth/users (Super Admin: Create User Account with Role & Page Permissions)
+if ($method === 'POST' && preg_match('#^/api/auth/users/?$#', $path)) {
+    $authUser = current_user($pdo);
+    if (!$authUser || !in_array($authUser['role'] ?? '', ['superadmin', 'supermanager'], true)) {
+        deny(403, 'Super Admin or Super Manager privileges required to create users.');
+    }
+    ensure_users_allowed_pages_column($pdo);
+    $body = json_decode($input, true) ?: [];
+    $name = trim($body['name'] ?? '');
+    $email = strtolower(trim($body['email'] ?? ''));
+    $phone = trim($body['phone'] ?? '');
+    $password = (string)($body['password'] ?? '');
+    $role = trim($body['role'] ?? 'admin');
+    $allowedRoles = ['superadmin', 'supermanager', 'admin', 'seo', 'editor', 'customer'];
+
+    if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Valid name, email, and password (min 6 chars) are required.']);
+        exit;
+    }
+    if (!in_array($role, $allowedRoles, true)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Invalid role selected.']);
+        exit;
+    }
+    if ($role === 'superadmin' && ($authUser['role'] ?? '') !== 'superadmin') {
+        deny(403, 'Only Super Admin can create a Super Admin account.');
+    }
+
+    $allowedPagesJson = null;
+    if (isset($body['allowedPages']) && is_array($body['allowedPages'])) {
+        $cleanPages = array_values(array_unique(array_filter(array_map('strval', $body['allowedPages']))));
+        $allowedPagesJson = json_encode($cleanPages);
+    }
+
+    try {
+        $chk = $pdo->prepare('SELECT id FROM users WHERE LOWER(email) = :email LIMIT 1');
+        $chk->execute([':email' => $email]);
+        if ($chk->fetch()) {
+            http_response_code(409);
+            echo json_encode(['success' => false, 'message' => 'An account with this email already exists.']);
+            exit;
+        }
+
+        $hash = password_hash($password, PASSWORD_BCRYPT);
+        $ins = $pdo->prepare('INSERT INTO users (name, email, password, role, phone, allowed_pages) VALUES (:name, :email, :password, :role, :phone, :allowed_pages)');
+        $ins->execute([
+            ':name' => $name,
+            ':email' => $email,
+            ':password' => $hash,
+            ':role' => $role,
+            ':phone' => $phone,
+            ':allowed_pages' => $allowedPagesJson
+        ]);
+        $newId = (int)$pdo->lastInsertId();
+
+        echo json_encode([
+            'success' => true,
+            'message' => "Account created for {$name} ({$role})!",
+            'user' => [
+                'id' => $newId,
+                'uid' => (string)$newId,
+                'name' => $name,
+                'email' => $email,
+                'role' => $role,
+                'phone' => $phone,
+                'allowedPages' => decode_allowed_pages($allowedPagesJson)
+            ]
+        ]);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
+// 7.4.3b. PUT /api/auth/users/:id/permissions (Update User Page Access & Role)
+if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/auth/users/([^/]+)/permissions/?$#', $path, $matches)) {
+    $authUser = current_user($pdo);
+    if (!$authUser || !in_array($authUser['role'] ?? '', ['superadmin', 'supermanager'], true)) {
+        deny(403, 'Super Admin or Super Manager privileges required.');
+    }
+    ensure_users_allowed_pages_column($pdo);
+    $targetId = urldecode($matches[1]);
+    $body = json_decode($input, true) ?: [];
+
+    try {
+        $chk = $pdo->prepare('SELECT role FROM users WHERE id = :id LIMIT 1');
+        $chk->execute([':id' => $targetId]);
+        $target = $stmtTarget = $chk->fetch();
+        if (!$target) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'message' => 'User not found.']);
+            exit;
+        }
+        if (($target['role'] ?? '') === 'superadmin' && ($authUser['role'] ?? '') !== 'superadmin') {
+            deny(403, 'Only Super Admin can modify Super Admin permissions.');
+        }
+
+        $allowedPagesJson = null;
+        if (array_key_exists('allowedPages', $body) && is_array($body['allowedPages'])) {
+            $cleanPages = array_values(array_unique(array_filter(array_map('strval', $body['allowedPages']))));
+            $allowedPagesJson = json_encode($cleanPages);
+        }
+
+        $newRole = isset($body['role']) ? trim((string)$body['role']) : ($target['role'] ?? 'customer');
+        $allowedRoles = ['superadmin', 'supermanager', 'admin', 'seo', 'editor', 'customer'];
+        if (!in_array($newRole, $allowedRoles, true)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Invalid role selected.']);
+            exit;
+        }
+        if ($newRole === 'superadmin' && ($authUser['role'] ?? '') !== 'superadmin') {
+            deny(403, 'Only Super Admin can assign Super Admin role.');
+        }
+
+        $stmt = $pdo->prepare('UPDATE users SET role = :role, allowed_pages = :allowed_pages WHERE id = :id');
+        $stmt->execute([
+            ':role' => $newRole,
+            ':allowed_pages' => $allowedPagesJson,
+            ':id' => $targetId
+        ]);
+        echo json_encode([
+            'success' => true,
+            'message' => 'User role & page permissions updated!',
+            'allowedPages' => decode_allowed_pages($allowedPagesJson)
+        ]);
         exit;
     } catch (Exception $e) {
         server_error($e);

@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import { useApp } from '../context/AppContext';
 import { productPath } from '../utils/productUrl';
 import FeatureIcon, { PRESET_ICONS } from '../components/FeatureIcon';
-import AdminSidebar, { ADMIN_TAB_TITLES } from '../components/AdminSidebar';
+import AdminSidebar, { ADMIN_TAB_TITLES, ALL_ADMIN_PAGES, canUserAccessTab } from '../components/AdminSidebar';
 import AdminCoupons from '../components/AdminCoupons';
 import AdminReviews from '../components/AdminReviews';
 import AdminPages from '../components/AdminPages';
@@ -270,6 +270,17 @@ const Admin = () => {
     }
   }, [routeParams.tab]);
 
+  // Enforce per-user page access permissions
+  useEffect(() => {
+    if (!user) return;
+    if (!canUserAccessTab(user, activeTab)) {
+      const firstAllowed = ALL_ADMIN_PAGES.find((p) => canUserAccessTab(user, p.id))?.id || 'overview';
+      if (firstAllowed !== activeTab) {
+        setActiveTabState(firstAllowed);
+      }
+    }
+  }, [user, activeTab]);
+
   // Sync database orders on mount and tab switch
   useEffect(() => {
     if (fetchOrdersFromApi) {
@@ -499,6 +510,120 @@ const Admin = () => {
   // Super Admin: Database Users & Role Management
   const [dbUsers, setDbUsers] = useState([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+
+  // Create Account + Role + Page Permissions Modal
+  const [createUserModalOpen, setCreateUserModalOpen] = useState(false);
+  const [isCreatingUser, setIsCreatingUser] = useState(false);
+  const [newUserForm, setNewUserForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    role: 'admin',
+    useCustomPages: false,
+    allowedPages: ['overview', 'orders', 'products', 'categories']
+  });
+
+  // Edit Permissions Modal
+  const [permModalUser, setPermModalUser] = useState(null);
+  const [isSavingPerms, setIsSavingPerms] = useState(false);
+  const [permForm, setPermForm] = useState({
+    role: 'admin',
+    useCustomPages: false,
+    allowedPages: []
+  });
+
+  const handleOpenPermissions = (u) => {
+    setPermModalUser(u);
+    const hasCustom = Array.isArray(u.allowedPages);
+    setPermForm({
+      role: u.role || 'customer',
+      useCustomPages: hasCustom,
+      allowedPages: hasCustom
+        ? [...u.allowedPages]
+        : ALL_ADMIN_PAGES.filter((p) => canUserAccessTab({ role: u.role }, p.id)).map((p) => p.id)
+    });
+  };
+
+  const handleCreateUser = async (e) => {
+    e.preventDefault();
+    if (!newUserForm.name.trim() || !newUserForm.email.trim() || newUserForm.password.length < 6) {
+      triggerToast('Name, valid email, and password (min 6 chars) are required.', 'warning');
+      return;
+    }
+    setIsCreatingUser(true);
+    try {
+      const payload = {
+        name: newUserForm.name.trim(),
+        email: newUserForm.email.trim(),
+        phone: newUserForm.phone.trim(),
+        password: newUserForm.password,
+        role: newUserForm.role,
+        allowedPages:
+          newUserForm.role === 'superadmin' || !newUserForm.useCustomPages
+            ? null
+            : newUserForm.allowedPages
+      };
+      const res = await authFetch('/api/auth/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success) {
+        triggerToast(data.message || 'Account created successfully!', 'success');
+        setCreateUserModalOpen(false);
+        setNewUserForm({
+          name: '',
+          email: '',
+          phone: '',
+          password: '',
+          role: 'admin',
+          useCustomPages: false,
+          allowedPages: ['overview', 'orders', 'products', 'categories']
+        });
+        fetchUsers();
+      } else {
+        triggerToast(data.message || 'Failed to create account.', 'error');
+      }
+    } catch (err) {
+      triggerToast('Error: ' + err.message, 'error');
+    } finally {
+      setIsCreatingUser(false);
+    }
+  };
+
+  const handleSavePermissions = async (e) => {
+    e.preventDefault();
+    if (!permModalUser) return;
+    setIsSavingPerms(true);
+    try {
+      const payload = {
+        role: permForm.role,
+        allowedPages:
+          permForm.role === 'superadmin' || !permForm.useCustomPages
+            ? null
+            : permForm.allowedPages
+      };
+      const res = await authFetch(`/api/auth/users/${permModalUser.id}/permissions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success) {
+        triggerToast(data.message || 'Permissions updated!', 'success');
+        setPermModalUser(null);
+        fetchUsers();
+      } else {
+        triggerToast(data.message || 'Failed to update permissions.', 'error');
+      }
+    } catch (err) {
+      triggerToast('Error: ' + err.message, 'error');
+    } finally {
+      setIsSavingPerms(false);
+    }
+  };
 
   const fetchUsers = async () => {
     setIsLoadingUsers(true);
@@ -4834,12 +4959,21 @@ const Admin = () => {
                   Database ke registered users yahan manage hotay hain. Super Manager sabhi actions perform kar sakta hai lekin Super Admin ko delete/modify nahi kar sakta.
                 </p>
               </div>
-              <button
-                onClick={fetchUsers}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
-              >
-                <RiRefreshLine className="w-3.5 h-3.5" /> Refresh Users
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateUserModalOpen(true)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#35152F] hover:bg-[#A83E68] text-white text-xs font-bold transition cursor-pointer shadow-xs"
+                >
+                  <RiAddLine className="w-4 h-4" /> Add User / Admin
+                </button>
+                <button
+                  onClick={fetchUsers}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
+                >
+                  <RiRefreshLine className="w-3.5 h-3.5" /> Refresh Users
+                </button>
+              </div>
             </div>
 
             {/* Users Table */}
@@ -4852,13 +4986,14 @@ const Admin = () => {
                     <th className="py-3 px-4">Phone</th>
                     <th className="py-3 px-4">Current Role</th>
                     <th className="py-3 px-4">Assign Role</th>
+                    <th className="py-3 px-4">Page Access</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                   {isLoadingUsers ? (
                     <tr>
-                      <td colSpan="6" className="py-12 text-center text-slate-400">
+                      <td colSpan="7" className="py-12 text-center text-slate-400">
                         <div className="flex items-center justify-center gap-2">
                           <RiRefreshLine className="w-5 h-5 animate-spin text-purple-600" />
                           <span>Loading users from database...</span>
@@ -4867,7 +5002,7 @@ const Admin = () => {
                     </tr>
                   ) : dbUsers.length === 0 ? (
                     <tr>
-                      <td colSpan="6" className="py-12 text-center text-slate-400">
+                      <td colSpan="7" className="py-12 text-center text-slate-400">
                         No registered users found. Click &quot;Refresh Users&quot; to load from database.
                       </td>
                     </tr>
@@ -4938,18 +5073,55 @@ const Admin = () => {
                             <option value="customer">👤 Customer</option>
                           </select>
                         </td>
+                        <td className="py-3.5 px-4">
+                          {u.role === 'superadmin' ? (
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-300">
+                              All Pages (Full)
+                            </span>
+                          ) : Array.isArray(u.allowedPages) ? (
+                            <button
+                              type="button"
+                              disabled={cannotModify}
+                              onClick={() => handleOpenPermissions(u)}
+                              className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {u.allowedPages.length} Pages Custom
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={cannotModify}
+                              onClick={() => handleOpenPermissions(u)}
+                              className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition cursor-pointer disabled:opacity-50"
+                            >
+                              Role Default
+                            </button>
+                          )}
+                        </td>
                         <td className="py-3.5 px-4 text-right">
                           {cannotModify ? (
                             <span className="text-[10px] text-slate-400 italic">Protected</span>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteUser(u.id, u.name, u.role)}
-                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
-                              title={`Delete ${u.name}`}
-                            >
-                              <RiDeleteBinLine className="w-4 h-4" />
-                            </button>
+                            <div className="inline-flex items-center gap-1">
+                              {u.role !== 'superadmin' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenPermissions(u)}
+                                  className="px-2.5 py-1 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-300 hover:bg-purple-500 hover:text-white text-[11px] font-bold transition cursor-pointer"
+                                  title={`Set page permissions for ${u.name}`}
+                                >
+                                  Pages
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUser(u.id, u.name, u.role)}
+                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                                title={`Delete ${u.name}`}
+                              >
+                                <RiDeleteBinLine className="w-4 h-4" />
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -5145,9 +5317,9 @@ const Admin = () => {
         </div>
       )}
 
-        {activeTab === 'media' && !isSeoUser && <MediaLibrary />}
+        {activeTab === 'media' && canUserAccessTab(user, 'media') && <MediaLibrary />}
 
-        {activeTab === 'pages' && !isSeoUser && (
+        {activeTab === 'pages' && canUserAccessTab(user, 'pages') && (
           <AdminPages
             pageContent={pageContent}
             savePageContent={savePageContent}
@@ -5158,11 +5330,11 @@ const Admin = () => {
           />
         )}
 
-        {activeTab === 'coupons' && !isSeoUser && (
+        {activeTab === 'coupons' && canUserAccessTab(user, 'coupons') && (
           <AdminCoupons coupons={storeCoupons} onSave={saveCoupons} triggerToast={triggerToast} />
         )}
 
-        {activeTab === 'reviews' && !isSeoUser && (
+        {activeTab === 'reviews' && canUserAccessTab(user, 'reviews') && (
           <AdminReviews
             reviews={adminReviews}
             loading={reviewsLoading}
@@ -6711,6 +6883,309 @@ const Admin = () => {
                   className="px-5 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-500 text-white font-bold text-xs shadow-md transition cursor-pointer flex items-center gap-1.5"
                 >
                   <RiAddLine className="w-4 h-4" /> Save Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE ACCOUNT & ROLE + PAGE PERMISSIONS MODAL */}
+      {createUserModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-5 text-left my-auto max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                  Create Account &amp; Assign Page Access
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Naya admin ya staff account banayein, role set karein, aur select karein woh kis kis page ko access kar sakta hai.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateUserModalOpen(false)}
+                className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                <RiCloseLine className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateUser} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newUserForm.name}
+                    onChange={(e) => setNewUserForm({ ...newUserForm, name: e.target.value })}
+                    placeholder="e.g. Ali Raza"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Email Address *</label>
+                  <input
+                    type="email"
+                    required
+                    value={newUserForm.email}
+                    onChange={(e) => setNewUserForm({ ...newUserForm, email: e.target.value })}
+                    placeholder="staff@vantadubai.com"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Password (min 6 chars) *</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newUserForm.password}
+                    onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })}
+                    placeholder="••••••"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Phone (Optional)</label>
+                  <input
+                    type="text"
+                    value={newUserForm.phone}
+                    onChange={(e) => setNewUserForm({ ...newUserForm, phone: e.target.value })}
+                    placeholder="+971 50 123 4567"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Account Role *</label>
+                <select
+                  value={newUserForm.role}
+                  onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                >
+                  {user?.role === 'superadmin' && <option value="superadmin">⚡ Super Admin (Full Access)</option>}
+                  <option value="supermanager">🛡️ Super Manager</option>
+                  <option value="admin">👑 Admin</option>
+                  <option value="seo">🔍 SEO &amp; Content Manager</option>
+                  <option value="editor">✍️ Editorial Writer</option>
+                  <option value="customer">👤 Customer</option>
+                </select>
+              </div>
+
+              {newUserForm.role !== 'superadmin' && newUserForm.role !== 'customer' && (
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newUserForm.useCustomPages}
+                        onChange={(e) => setNewUserForm({ ...newUserForm, useCustomPages: e.target.checked })}
+                        className="rounded accent-purple-600"
+                      />
+                      Custom Page Permissions (Select specific Admin pages)
+                    </label>
+                    {newUserForm.useCustomPages && (
+                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setNewUserForm({ ...newUserForm, allowedPages: ALL_ADMIN_PAGES.map((p) => p.id) })}
+                          className="text-purple-600 hover:underline cursor-pointer"
+                        >
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNewUserForm({ ...newUserForm, allowedPages: ['overview'] })}
+                          className="text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {newUserForm.useCustomPages ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                      {ALL_ADMIN_PAGES.map((page) => {
+                        const checked = newUserForm.allowedPages.includes(page.id);
+                        return (
+                          <label
+                            key={page.id}
+                            className={`flex items-center gap-2 p-2 rounded-xl border text-xs font-semibold cursor-pointer transition ${
+                              checked
+                                ? 'bg-purple-500/10 border-purple-500/30 text-purple-700 dark:text-purple-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const next = e.target.checked
+                                  ? [...newUserForm.allowedPages, page.id]
+                                  : newUserForm.allowedPages.filter((id) => id !== page.id);
+                                setNewUserForm({ ...newUserForm, allowedPages: next });
+                              }}
+                              className="rounded accent-purple-600"
+                            />
+                            <span className="truncate">{page.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      Role default permissions apply hongi (ya checkbox on karke custom pages select karein).
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setCreateUserModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingUser}
+                  className="px-5 py-2.5 rounded-xl bg-[#35152F] hover:bg-[#A83E68] disabled:opacity-60 text-white font-bold text-xs shadow-md transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <RiAddLine className="w-4 h-4" /> {isCreatingUser ? 'Creating...' : 'Create Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT ROLE & PAGE PERMISSIONS MODAL */}
+      {permModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-5 text-left my-auto max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                  Page Access Permissions: {permModalUser.name}
+                </h3>
+                <p className="text-xs text-slate-400 font-mono">{permModalUser.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPermModalUser(null)}
+                className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                <RiCloseLine className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePermissions} className="space-y-4">
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Role</label>
+                <select
+                  value={permForm.role}
+                  onChange={(e) => setPermForm({ ...permForm, role: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+                >
+                  {user?.role === 'superadmin' && <option value="superadmin">⚡ Super Admin (Full Access)</option>}
+                  <option value="supermanager">🛡️ Super Manager</option>
+                  <option value="admin">👑 Admin</option>
+                  <option value="seo">🔍 SEO &amp; Content Manager</option>
+                  <option value="editor">✍️ Editorial Writer</option>
+                  <option value="customer">👤 Customer</option>
+                </select>
+              </div>
+
+              {permForm.role !== 'superadmin' && (
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={permForm.useCustomPages}
+                        onChange={(e) => setPermForm({ ...permForm, useCustomPages: e.target.checked })}
+                        className="rounded accent-purple-600"
+                      />
+                      Custom Page Permissions (Override role defaults)
+                    </label>
+                    {permForm.useCustomPages && (
+                      <div className="flex items-center gap-2 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setPermForm({ ...permForm, allowedPages: ALL_ADMIN_PAGES.map((p) => p.id) })}
+                          className="text-purple-600 hover:underline cursor-pointer"
+                        >
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPermForm({ ...permForm, allowedPages: ['overview'] })}
+                          className="text-slate-500 hover:underline cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {permForm.useCustomPages ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                      {ALL_ADMIN_PAGES.map((page) => {
+                        const checked = permForm.allowedPages.includes(page.id);
+                        return (
+                          <label
+                            key={page.id}
+                            className={`flex items-center gap-2 p-2 rounded-xl border text-xs font-semibold cursor-pointer transition ${
+                              checked
+                                ? 'bg-purple-500/10 border-purple-500/30 text-purple-700 dark:text-purple-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const next = e.target.checked
+                                  ? [...permForm.allowedPages, page.id]
+                                  : permForm.allowedPages.filter((id) => id !== page.id);
+                                setPermForm({ ...permForm, allowedPages: next });
+                              }}
+                              className="rounded accent-purple-600"
+                            />
+                            <span className="truncate">{page.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      Is user ko abhi role ki default pages milengi. Specific pages allow/block karne ke liye upar checkbox ON karein.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setPermModalUser(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingPerms}
+                  className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white font-bold text-xs shadow-md transition cursor-pointer flex items-center gap-1.5"
+                >
+                  <RiSaveLine className="w-4 h-4" /> {isSavingPerms ? 'Saving...' : 'Save Permissions'}
                 </button>
               </div>
             </form>
