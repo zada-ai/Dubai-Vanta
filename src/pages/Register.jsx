@@ -58,7 +58,7 @@ const Register = () => {
     try {
       const success = await register(formData.fullName, formData.email, formData.phone, formData.password);
       if (success) {
-        navigate(redirectUrl);
+        navigate(redirectUrl === '/' ? '/welcome?mode=signup' : redirectUrl);
       }
     } finally {
       setIsLoading(false);
@@ -87,7 +87,7 @@ const Register = () => {
                   if (apiRes.accessToken && setAccessToken) setAccessToken(apiRes.accessToken);
                   localStorage.setItem('user', JSON.stringify(apiRes.user));
                   triggerToast(`Welcome to Vanta Dubai, ${apiRes.user.name}!`, 'success');
-                  navigate(redirectUrl);
+                  navigate(redirectUrl === '/' ? '/welcome?mode=signup' : redirectUrl);
                   return;
                 }
                 triggerToast(apiRes?.message || 'Google sign-up failed. Please try again.', 'error');

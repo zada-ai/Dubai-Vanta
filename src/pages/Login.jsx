@@ -102,7 +102,9 @@ const Login = () => {
         } catch {}
         const isPrivileged = ['superadmin', 'supermanager', 'admin', 'seo', 'editor'].includes(role);
 
-        const target = isPrivileged && redirectUrl === '/' ? '/admin' : redirectUrl;
+        const target = isPrivileged && redirectUrl === '/'
+          ? '/admin'
+          : (redirectUrl === '/' ? '/welcome?mode=login' : redirectUrl);
         navigate(target);
       } else {
         const nextFails = failedAttempts + 1;
@@ -153,7 +155,8 @@ const Login = () => {
                   if (apiRes.accessToken && setAccessToken) setAccessToken(apiRes.accessToken);
                   localStorage.setItem('user', JSON.stringify(apiRes.user));
                   triggerToast(`Welcome back, ${apiRes.user.name}!`, 'success');
-                  navigate(redirectUrl);
+                  const isStaff = ['superadmin', 'supermanager', 'admin', 'seo', 'editor'].includes(apiRes.user.role || '');
+                  navigate(isStaff && redirectUrl === '/' ? '/admin' : (redirectUrl === '/' ? '/welcome?mode=login' : redirectUrl));
                   return;
                 }
                 triggerToast(apiRes?.message || 'Google sign-in failed. Please try again.', 'error');
