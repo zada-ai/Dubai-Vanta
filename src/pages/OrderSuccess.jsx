@@ -106,39 +106,39 @@ const OrderSuccess = () => {
   ];
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 py-6 sm:py-10">
+    <div className="w-full max-w-5xl mx-auto px-2.5 sm:px-6 py-4 sm:py-10">
       {/* Top Hero Confirmation Card */}
-      <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-10 text-center mb-6">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-8 md:p-10 text-center mb-4 sm:mb-6">
         <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#35152F] via-[#A83E68] to-[#D9A441]" />
 
-        <div className="mx-auto w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center mb-4 sm:mb-5">
-          <RiCheckboxCircleFill className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-500" />
+        <div className="mx-auto w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center mb-3 sm:mb-5">
+          <RiCheckboxCircleFill className="w-9 h-9 sm:w-12 sm:h-12 text-emerald-500" />
         </div>
 
-        <span className="inline-block text-[11px] font-black uppercase tracking-[0.2em] text-[#A83E68] dark:text-[#D9A441] mb-1.5">
+        <span className="inline-block text-[10px] sm:text-[11px] font-black uppercase tracking-[0.2em] text-[#A83E68] dark:text-[#D9A441] mb-1">
           Order Confirmation
         </span>
-        <h1 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+        <h1 className="text-xl sm:text-3xl md:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
           {shipping.fullName ? `Thank You, ${shipping.fullName.split(' ')[0]}!` : 'Thank You for Your Order!'}
         </h1>
-        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xl mx-auto mt-2 leading-relaxed">
+        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xl mx-auto mt-2 leading-relaxed px-1">
           {isCod
             ? 'Your Cash on Delivery order has been confirmed. Our Dubai fulfillment team is preparing your parcel for doorstep delivery.'
             : 'Your payment was processed successfully and your order is confirmed. Our team is preparing your parcel for delivery.'}
         </p>
 
         {/* Copyable Order Number Pill */}
-        <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="mt-4 sm:mt-5 inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+          <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Order ID:
           </span>
-          <span className="text-sm sm:text-base font-mono font-black text-[#35152F] dark:text-[#D9A441]">
+          <span className="text-xs sm:text-base font-mono font-black text-[#35152F] dark:text-[#D9A441] break-all">
             {displayOrderId}
           </span>
           <button
             type="button"
             onClick={handleCopyId}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-[#A83E68] transition cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] sm:text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-[#A83E68] transition cursor-pointer shrink-0"
           >
             {copied ? <RiCheckLine className="w-3.5 h-3.5 text-emerald-500" /> : <RiFileCopyLine className="w-3.5 h-3.5" />}
             {copied ? 'Copied' : 'Copy'}
@@ -146,13 +146,13 @@ const OrderSuccess = () => {
         </div>
 
         {/* 4-Step Responsive Progress Timeline */}
-        <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-left sm:text-center">
+        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 text-left sm:text-center">
           {timelineSteps.map((step, idx) => {
             const Icon = step.icon;
             return (
               <div
                 key={idx}
-                className={`flex sm:flex-col items-center gap-2.5 sm:gap-1.5 p-2.5 sm:p-3 rounded-2xl border ${
+                className={`flex sm:flex-col items-center gap-2 sm:gap-1.5 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl border min-w-0 ${
                   step.done
                     ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-800/40'
                     : step.active
@@ -161,7 +161,7 @@ const OrderSuccess = () => {
                 }`}
               >
                 <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 ${
                     step.done
                       ? 'bg-emerald-500 text-white'
                       : step.active
@@ -169,13 +169,13 @@ const OrderSuccess = () => {
                       : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                  <p className="text-[11px] sm:text-xs font-extrabold text-slate-900 dark:text-white leading-tight">
                     {step.label}
                   </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
                     {step.sub}
                   </p>
                 </div>
@@ -186,12 +186,12 @@ const OrderSuccess = () => {
       </div>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Left Column: Items + Payment Notice */}
-        <div className="lg:col-span-7 space-y-5">
+        <div className="lg:col-span-7 space-y-4 sm:space-y-5">
           {/* Ordered Items */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5 mb-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3 mb-3.5 sm:mb-4">
               <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <RiShoppingBag3Line className="w-4 h-4 text-[#A83E68]" />
                 Ordered Items {items.length > 0 ? `(${items.length})` : ''}
@@ -208,16 +208,16 @@ const OrderSuccess = () => {
                   const unitPrice = Number(item.discountPrice || item.price || 0);
                   const qty = Number(item.quantity || 1);
                   return (
-                    <div key={`${item.id || idx}-${idx}`} className="py-3.5 first:pt-0 last:pb-0 flex items-center gap-3.5">
+                    <div key={`${item.id || idx}-${idx}`} className="py-3 first:pt-0 last:pb-0 flex items-center gap-2.5 sm:gap-3.5">
                       {item.image ? (
                         <img
                           src={item.image}
                           alt={item.name || 'Product'}
-                          className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl object-cover border border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50"
+                          className="w-13 h-13 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl object-cover border border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50"
                         />
                       ) : (
-                        <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-                          <RiShoppingBag3Line className="w-6 h-6 text-slate-400" />
+                        <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-xl sm:rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                          <RiShoppingBag3Line className="w-5 h-5 sm:w-6 sm:h-6 text-slate-400" />
                         </div>
                       )}
                       <div className="flex-1 min-w-0 text-left">
