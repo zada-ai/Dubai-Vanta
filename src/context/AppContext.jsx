@@ -51,12 +51,12 @@ export const defaultPromoBanner = {
 
 // Homepage and About meta from the SEO team's sheets (2 Dec 2026)
 export const defaultSeoSettings = {
-  metaTitle: 'Online Shopping in Dubai | Vanta Dubai',
+  metaTitle: 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai',
   metaDescription: 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.',
   metaKeywords: 'online shopping dubai, cash on delivery uae, electronics, home living, beauty, vanta dubai',
   siteUrl: DEFAULT_SITE_ORIGIN,
   canonicalUrl: DEFAULT_SITE_ORIGIN,
-  ogTitle: 'Online Shopping in Dubai | Vanta Dubai',
+  ogTitle: 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai',
   ogDescription: 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.',
   ogImageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80',
   ogImageAlt: 'Vanta Dubai Luxury Essentials Collection',
@@ -73,11 +73,11 @@ export const defaultSeoSettings = {
     home: {
       name: 'Home',
       path: '/',
-      metaTitle: 'Online Shopping in Dubai | Vanta Dubai',
+      metaTitle: 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai',
       metaDescription: 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.',
       metaKeywords: 'online shopping in dubai, smart gadgets, wireless audio, mobile accessories, skincare, grooming essentials, beauty tools, personal care, kitchen accessories, home decor, storage solutions',
       canonicalUrl: DEFAULT_SITE_ORIGIN + '/',
-      ogTitle: 'Online Shopping in Dubai | Vanta Dubai',
+      ogTitle: 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai',
       ogDescription: 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.',
       ogImageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1200&auto=format&fit=crop&q=80'
     },

@@ -438,7 +438,7 @@ try {
 try {
     $aboutDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_seo_home_about_2026_12' LIMIT 1")->fetchColumn();
     if (!$aboutDone) {
-        $homeTitle = 'Online Shopping in Dubai | Vanta Dubai';
+        $homeTitle = 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai';
         $homeDesc = 'Explore online shopping in Dubai with Vanta Dubai. Shop electronics, health and beauty products, and home essentials for everyday living.';
         $aboutTitle = 'About Vanta Dubai Online Store | Our Story & Values';
         $aboutDesc = 'Discover the Vanta Dubai online store for electronics, health and beauty, and home essentials. Learn about our story and approach to everyday living.';
@@ -483,6 +483,35 @@ try {
     }
 } catch (Throwable $e) {
     error_log('[api.php] home/about SEO notice: ' . $e->getMessage());
+}
+
+// One-time: ensure homepage SEO title is in the optimal 50-60 character window (55 chars)
+try {
+    $titleLenDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_seo_title_len_2026_12' LIMIT 1")->fetchColumn();
+    if (!$titleLenDone) {
+        $seoRaw = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'seo' LIMIT 1")->fetchColumn();
+        if ($seoRaw !== false) {
+            $seo = json_decode((string)$seoRaw, true);
+            if (is_array($seo)) {
+                $optimalTitle = 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai';
+                $currentHome = $seo['pages']['home']['metaTitle'] ?? ($seo['metaTitle'] ?? '');
+                if ($currentHome === '' || mb_strlen($currentHome) < 50) {
+                    $seo['metaTitle'] = $optimalTitle;
+                    $seo['ogTitle'] = $optimalTitle;
+                    if (!isset($seo['pages']) || !is_array($seo['pages'])) $seo['pages'] = [];
+                    $seo['pages']['home'] = array_merge($seo['pages']['home'] ?? [], [
+                        'metaTitle' => $optimalTitle,
+                        'ogTitle' => $optimalTitle,
+                    ]);
+                    $pdo->prepare("UPDATE settings SET `value` = :v WHERE `key` = 'seo'")
+                        ->execute([':v' => json_encode($seo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+                }
+            }
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_seo_title_len_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] title length SEO notice: ' . $e->getMessage());
 }
 
 // One-time: the features bar still promised "Free Shipping on all orders over AED 150",
