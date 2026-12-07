@@ -58,7 +58,7 @@ const Hero = () => {
     <section
       aria-roledescription="carousel"
       aria-label="Featured offers"
-      className="relative w-full overflow-hidden rounded-2xl md:rounded-3xl shadow-xl shadow-slate-900/10 h-[440px] sm:h-[460px] md:h-[500px]"
+      className="relative w-full overflow-hidden rounded-2xl md:rounded-3xl shadow-xl shadow-slate-900/10 min-h-[480px] md:h-[500px]"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -82,7 +82,7 @@ const Hero = () => {
       <AnimatePresence mode="wait">
         <motion.div
           key={currentSlide}
-          className="relative z-10 grid h-full grid-rows-[auto_1fr] md:grid-rows-1 md:grid-cols-2 items-center gap-2 px-6 pt-8 pb-14 sm:px-10 md:px-14 lg:px-16 md:py-12"
+          className="relative z-10 grid h-full grid-cols-1 md:grid-cols-2 items-center gap-6 md:gap-4 px-5 pt-7 pb-14 sm:px-10 md:px-14 lg:px-16 md:py-12"
           initial={{ opacity: 0, x: 25 }}
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -25 }}
@@ -90,7 +90,7 @@ const Hero = () => {
         >
           {/* Copy */}
           <motion.div
-            className="flex flex-col items-start text-left"
+            className="relative z-20 flex flex-col items-start text-left"
             initial="hidden"
             animate="show"
             variants={{
@@ -142,13 +142,13 @@ const Hero = () => {
           </motion.div>
 
           {/* Image inside Circular Luxury Border Frame with 3D Float Animation */}
-          <div className="relative flex h-full min-h-0 items-center justify-center">
+          <div className="relative z-10 flex items-center justify-center py-2 md:py-0">
             {/* Glowing Champagne Gold Halo */}
-            <div className="absolute aspect-square w-48 sm:w-64 md:w-80 rounded-full bg-[#D9A441]/25 blur-3xl pointer-events-none" />
+            <div className="absolute aspect-square w-44 sm:w-64 md:w-80 rounded-full bg-[#D9A441]/25 blur-3xl pointer-events-none" />
             
             {/* Outer Decorative Concentric Rings */}
-            <div className="absolute aspect-square w-52 sm:w-72 md:w-88 rounded-full border border-white/20 ring-1 ring-[#D9A441]/40 pointer-events-none" />
-            <div className="absolute aspect-square w-56 sm:w-76 md:w-96 rounded-full border border-dashed border-white/15 pointer-events-none" />
+            <div className="absolute aspect-square w-48 sm:w-72 md:w-88 rounded-full border border-white/20 ring-1 ring-[#D9A441]/40 pointer-events-none" />
+            <div className="absolute aspect-square w-52 sm:w-76 md:w-96 rounded-full border border-dashed border-white/15 pointer-events-none" />
 
             {/* Main Circular Container that clips images into a flawless circle */}
             {active.image && (
@@ -165,7 +165,7 @@ const Hero = () => {
                   scale: { duration: 0.5 },
                   y: { repeat: Infinity, duration: 3.8, ease: 'easeInOut' }
                 }}
-                className="relative z-10 aspect-square w-44 h-44 sm:w-60 sm:h-60 md:w-72 md:h-72 lg:w-80 lg:h-80 rounded-full overflow-hidden border-4 border-[#D9A441] shadow-[0_20px_50px_rgba(0,0,0,0.6)] ring-4 ring-white/30 bg-black/30 flex items-center justify-center p-1"
+                className="relative z-10 aspect-square w-40 h-40 sm:w-56 sm:h-56 md:w-72 md:h-72 lg:w-80 lg:h-80 rounded-full overflow-hidden border-4 border-[#D9A441] shadow-[0_20px_50px_rgba(0,0,0,0.6)] ring-4 ring-white/30 bg-black/30 flex items-center justify-center p-1"
               >
                 <img
                   src={active.image}
