@@ -113,7 +113,7 @@ const ProductCard = ({ product }) => {
                   <img
                     key={idx}
                     src={imgSrc}
-                    alt={idx === 0 ? (product.altText || product.name) : `${product.name} - ${idx + 1}`}
+                    alt={idx === 0 ? product.name : `${product.name} - ${idx + 1}`}
                     className="w-full h-full object-cover object-center shrink-0 group-hover:scale-105 transition-transform duration-500 ease-out"
                     loading={idx === 0 ? 'lazy' : 'eager'}
                     decoding="async"

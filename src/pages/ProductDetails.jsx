@@ -493,7 +493,7 @@ const ProductView = ({ id, product, products }) => {
                     <img
                       key={idx}
                       src={imgSrc}
-                      alt={idx === 0 ? (product.altText || product.name) : `${product.name} - ${idx + 1}`}
+                      alt={idx === 0 ? product.name : `${product.name} - ${idx + 1}`}
                       draggable={false}
                       className="w-full h-full object-cover object-center shrink-0 pointer-events-none"
                     />
