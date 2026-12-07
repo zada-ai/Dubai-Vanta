@@ -1341,6 +1341,7 @@ export const AppProvider = ({ children }) => {
   const updateSeoSettings = (newSeo) => {
     setSeoSettings((prev) => {
       const next = { ...prev, ...newSeo };
+      localStorage.setItem('seoSettings', JSON.stringify(next));
       try {
         authFetch('/api/settings', {
           method: 'POST',
@@ -1351,6 +1352,33 @@ export const AppProvider = ({ children }) => {
       return next;
     });
     triggerToast('SEO, OpenGraph & Schema settings saved successfully!', 'success');
+  };
+
+  const saveCustomCanonicals = async (nextCanonicals, successMsg = 'Canonical URLs saved to database!') => {
+    const list = Array.isArray(nextCanonicals) ? nextCanonicals : [];
+    let updatedSeo = null;
+    setSeoSettings((prev) => {
+      updatedSeo = { ...prev, customCanonicals: list };
+      localStorage.setItem('seoSettings', JSON.stringify(updatedSeo));
+      return updatedSeo;
+    });
+    try {
+      const res = await authFetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seo: updatedSeo })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        triggerToast(data.message || 'Failed to save canonicals to database.', 'error');
+        return false;
+      }
+      triggerToast(successMsg, 'success');
+      return true;
+    } catch (_) {
+      triggerToast('Saved locally, but could not reach server.', 'warning');
+      return false;
+    }
   };
 
   const updatePageSeo = (pageKey, pageSeoData) => {
@@ -2348,6 +2376,7 @@ export const AppProvider = ({ children }) => {
         seoSettings,
         updateSeoSettings,
         updatePageSeo,
+        saveCustomCanonicals,
         uploadOgImage,
         promoBanner,
         updatePromoBanner,

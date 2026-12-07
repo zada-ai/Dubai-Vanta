@@ -7,6 +7,7 @@ import AdminSidebar, { ADMIN_TAB_TITLES } from '../components/AdminSidebar';
 import AdminCoupons from '../components/AdminCoupons';
 import AdminReviews from '../components/AdminReviews';
 import AdminPages from '../components/AdminPages';
+import AdminCanonicals from '../components/AdminCanonicals';
 import ProductUrlField, { slugifyTitle } from '../components/ProductUrlField';
 import { MediaLibrary, MediaPicker, ProductGallery } from '../components/AdminMedia';
 import AnnouncementTicker from '../components/AnnouncementTicker';
@@ -118,6 +119,7 @@ const Admin = () => {
     seoSettings,
     updateSeoSettings,
     updatePageSeo,
+    saveCustomCanonicals,
     uploadOgImage,
     promoBanner,
     updatePromoBanner,
@@ -1288,6 +1290,7 @@ const Admin = () => {
     features: features?.length || 0,
     socials: adminSocials.filter((s) => s.enabled !== false).length,
     blogs: blogsList.length,
+    canonicals: Array.isArray(seoSettings?.customCanonicals) ? seoSettings.customCanonicals.length : 0,
     messages: contactMessages?.length || 0,
     unreadMessages: (contactMessages || []).filter((m) => !m.isRead && !m.is_read).length,
     reviews: adminReviews.length,
@@ -3012,6 +3015,15 @@ const Admin = () => {
             </div>
           </form>
         </div>
+      )}
+
+      {/* TAB CONTENT: CANONICAL URLS CRUD (SUPER ADMIN ONLY) */}
+      {activeTab === 'canonicals' && (user?.role === 'superadmin' || user?.role === 'supermanager') && (
+        <AdminCanonicals
+          seoSettings={seoSettings}
+          onSaveCanonicals={saveCustomCanonicals}
+          triggerToast={triggerToast}
+        />
       )}
 
       {/* TAB CONTENT: SEO & META TAGS SUITE */}
