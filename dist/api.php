@@ -1357,6 +1357,30 @@ if (preg_match('#^/api/admin-import-products/?$#', $path)) {
     }
 }
 
+function resolve_local_product_images($sku, $images) {
+    $skuClean = strtolower(trim((string)$sku));
+    $needsFallback = empty($images);
+    if (!$needsFallback) {
+        foreach ($images as $u) {
+            if (stripos((string)$u, 'arabiadropship.com') !== false) {
+                $needsFallback = true;
+                break;
+            }
+        }
+    }
+    if ($needsFallback && $skuClean !== '') {
+        $pattern = __DIR__ . '/storage/uploads/' . $skuClean . '-img-*.{webp,jpg,jpeg,png}';
+        $found = glob($pattern, GLOB_BRACE);
+        if (is_array($found) && !empty($found)) {
+            natsort($found);
+            return array_values(array_map(function($f) {
+                return '/storage/uploads/' . basename($f);
+            }, $found));
+        }
+    }
+    return $images;
+}
+
 // 1. GET /api/products
 if ($method === 'GET' && preg_match('#^/api/products/?$#', $path)) {
     header('Cache-Control: public, max-age=180, stale-while-revalidate=300');
@@ -1400,10 +1424,10 @@ if ($method === 'GET' && preg_match('#^/api/products/?$#', $path)) {
                     $images = [trim($r['image'])];
                 }
             }
+            $pidStr = (string)$r['id'];
+            $skuVal = !empty($r['sku']) ? $r['sku'] : 'VNT-GEN-' . substr($pidStr, 0, 4);
+            $images = resolve_local_product_images($skuVal, $images);
             $mainImg = !empty($images) ? $images[0] : '';
-            $pidStr = (string)$r['id'];
-            $revSummary = $revSummaries[$pidStr] ?? ['rating' => 4.9, 'reviewsCount' => 11];
-            $pidStr = (string)$r['id'];
             $revSummary = $revSummaries[$pidStr] ?? ['rating' => 4.9, 'reviewsCount' => 11];
             return [
                 'id' => $pidStr,
@@ -1640,9 +1664,12 @@ if ($method === 'GET' && preg_match('#^/api/products/([^/]+)$#', $path, $matches
                 }
             }
 
+            $skuVal = !empty($r['sku']) ? $r['sku'] : 'VNT-GEN-' . substr((string)$r['id'], 0, 4);
+            $images = resolve_local_product_images($skuVal, $images);
+
             $product = [
                 'id' => (string)$r['id'],
-                'sku' => !empty($r['sku']) ? $r['sku'] : 'VNT-GEN-' . substr((string)$r['id'], 0, 4),
+                'sku' => $skuVal,
                 'name' => $r['name'],
                 'brand' => $r['brand'],
                 'category' => $r['category'],
