@@ -1,6 +1,57 @@
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const FIELDS = ["base", "catPath", "delay", "catSel", "prodSel", "nextSel"];
+const FIELDS = ["base", "catPath", "delay", "catSel", "prodSel", "nextSel", "vantaBase", "vantaEmail"];
+
+let vantaToken = null;
+async function ensureVantaAuth() {
+  if (!$("syncVanta")?.checked) return null;
+  const vBase = ($("vantaBase")?.value || "https://vantadubai.com").replace(/\/+$/, "");
+  const email = ($("vantaEmail")?.value || "").trim();
+  const password = ($("vantaPass")?.value || "");
+  if (!email || !password) {
+    log("⚠️ VantaDubai sync ON hai lekin Admin Email/Password khali hai.");
+    return null;
+  }
+  if (vantaToken) return vantaToken;
+  const res = await fetch(`${vBase}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password })
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success || !data.accessToken) {
+    throw new Error(data.message || "VantaDubai admin login failed");
+  }
+  vantaToken = data.accessToken;
+  log("✅ VantaDubai Admin authenticated for live image sync.");
+  return vantaToken;
+}
+
+async function syncProductImagesToVanta(p) {
+  if (!$("syncVanta")?.checked || !p?.images?.length) return;
+  const token = await ensureVantaAuth();
+  if (!token) return;
+  const vBase = ($("vantaBase")?.value || "https://vantadubai.com").replace(/\/+$/, "");
+  const res = await fetch(`${vBase}/api/products/sync-images?access_token=${encodeURIComponent(token)}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`,
+      "X-Access-Token": token
+    },
+    body: JSON.stringify({
+      title: p.title,
+      sku: p.sku,
+      imageUrls: p.images
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.ok && data.success) {
+    log(`  🖼️ Synced ${data.savedCount} images -> ${data.name}`);
+  } else {
+    log(`  ⚠️ Sync skip (${p.title}): ${data.message || res.status}`);
+  }
+}
 
 let stopFlag = false;
 let categories = [];
@@ -302,6 +353,9 @@ $("start").onclick = async () => {
           const p = { categories: cat.name, ...(await scrapeProduct(link)) };
           products.set(link, p);
           if (!p.title || !p.images.length) log(`  check: ${link} -> title "${p.title}", ${p.images.length} images`);
+          if ($("syncVanta")?.checked && p.images.length) {
+            await syncProductImagesToVanta(p);
+          }
           stats();
         } catch (e) {
           log("  fail: " + link + " - " + e.message);
@@ -365,6 +419,9 @@ $("testOne").onclick = async () => {
     log(`Variants: ${p.variants || "-"}`);
     log(`\nImages (${p.images.length}):`);
     p.images.forEach((u) => log(u));
+    if ($("syncVanta")?.checked && p.images.length) {
+      await syncProductImagesToVanta(p);
+    }
     log(`\nDetails: ${p.details}`);
     log(`\nDescription:\n${p.description}`);
   } catch (e) {

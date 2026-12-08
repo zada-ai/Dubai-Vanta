@@ -1699,6 +1699,101 @@ if ($method === 'GET' && preg_match('#^/api/products/([^/]+)$#', $path, $matches
     }
 }
 
+// 2.4b. POST /api/products/sync-images (Download fresh R2/supplier images onto our server & link to matching product)
+if ($method === 'POST' && preg_match('#^/api/products/sync-images/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'Admin privileges required.');
+    $body = json_decode($input, true) ?: [];
+    $title = trim((string)($body['title'] ?? $body['name'] ?? ''));
+    $sku = trim((string)($body['sku'] ?? ''));
+    $imageUrls = is_array($body['imageUrls'] ?? null) ? $body['imageUrls'] : [];
+
+    if ($title === '' && $sku === '') {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Product title or SKU is required.']);
+        exit;
+    }
+    if (empty($imageUrls)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'No imageUrls provided.']);
+        exit;
+    }
+
+    try {
+        $prod = null;
+        if ($title !== '') {
+            $st = $pdo->prepare('SELECT id, name, sku, slug FROM products WHERE LOWER(TRIM(name)) = LOWER(TRIM(:name)) LIMIT 1');
+            $st->execute([':name' => $title]);
+            $prod = $st->fetch();
+        }
+        if (!$prod && $sku !== '') {
+            $st = $pdo->prepare('SELECT id, name, sku, slug FROM products WHERE LOWER(TRIM(sku)) = LOWER(TRIM(:sku)) LIMIT 1');
+            $st->execute([':sku' => $sku]);
+            $prod = $st->fetch();
+        }
+        if (!$prod) {
+            http_response_code(404);
+            echo json_encode(['success' => false, 'message' => "Product not found in DB: {$title}"]);
+            exit;
+        }
+
+        $uploadDir = __DIR__ . '/storage/uploads';
+        if (!is_dir($uploadDir)) @mkdir($uploadDir, 0755, true);
+
+        $baseSlug = strtolower(preg_replace('/[^a-z0-9]+/i', '-', $prod['slug'] ?: $prod['name']));
+        $baseSlug = trim($baseSlug, '-') ?: ('prod-' . substr((string)$prod['id'], 0, 8));
+
+        $savedPaths = [];
+        $maxImgs = min(8, count($imageUrls));
+        for ($i = 0; $i < $maxImgs; $i++) {
+            $imgUrl = trim((string)$imageUrls[$i]);
+            if (!preg_match('/^https?:\/\//i', $imgUrl)) continue;
+
+            $ch = curl_init($imgUrl);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+            curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
+            $bytes = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $ct = strtolower((string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE));
+            curl_close($ch);
+
+            if ($bytes === false || $code < 200 || $code >= 300 || strlen($bytes) < 500) continue;
+
+            $ext = 'jpg';
+            if (strpos($ct, 'avif') !== false || stripos($imgUrl, '.avif') !== false) $ext = 'avif';
+            elseif (strpos($ct, 'webp') !== false || stripos($imgUrl, '.webp') !== false) $ext = 'webp';
+            elseif (strpos($ct, 'png') !== false || stripos($imgUrl, '.png') !== false) $ext = 'png';
+
+            $fname = $baseSlug . '-live-' . ($i + 1) . '.' . $ext;
+            $dest = $uploadDir . '/' . $fname;
+            if (@file_put_contents($dest, $bytes) !== false) {
+                $savedPaths[] = '/storage/uploads/' . $fname;
+            }
+        }
+
+        if (empty($savedPaths)) {
+            http_response_code(502);
+            echo json_encode(['success' => false, 'message' => 'Could not download images from supplier URL (may be expired).']);
+            exit;
+        }
+
+        $upd = $pdo->prepare('UPDATE products SET image = :img WHERE id = :id');
+        $upd->execute([':img' => json_encode($savedPaths), ':id' => $prod['id']]);
+
+        echo json_encode([
+            'success' => true,
+            'productId' => $prod['id'],
+            'name' => $prod['name'],
+            'savedCount' => count($savedPaths),
+            'images' => $savedPaths
+        ]);
+        exit;
+    } catch (Throwable $e) {
+        server_error($e);
+    }
+}
+
 // 2.5. POST /api/products (Create Product in PHP PDO)
 if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
     if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');

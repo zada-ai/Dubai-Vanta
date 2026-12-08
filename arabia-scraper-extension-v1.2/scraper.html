@@ -45,6 +45,19 @@
 </fieldset>
 
 <fieldset>
+  <legend>VantaDubai Live Image Sync (60s R2 URLs ko server par save karein)</legend>
+  <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+    <input type="checkbox" id="syncVanta" checked>
+    Sync images directly to VantaDubai while scraping <span class="hint">(60s expire hone se pehle server par save karta hai)</span>
+  </label>
+  <div class="row">
+    <div><label>VantaDubai URL</label><input type="text" id="vantaBase" value="https://vantadubai.com"></div>
+    <div><label>Admin Email</label><input type="text" id="vantaEmail" value="superadmin@gmail.com"></div>
+    <div><label>Admin Password</label><input type="text" id="vantaPass" placeholder="Super Admin password"></div>
+  </div>
+</fieldset>
+
+<fieldset>
   <legend>Test: ek product check karo</legend>
   <div class="row"><div style="flex:4"><input type="text" id="testUrl" placeholder="https://new.arabiadropship.com/view/1906"></div>
   <div style="flex:1;min-width:120px"><button id="testOne" class="sec" style="width:100%;margin:0">Test</button></div></div>
