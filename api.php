@@ -1054,6 +1054,28 @@ function is_https_request() {
            (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
 }
 
+function decode_allowed_pages($raw) {
+    if (is_array($raw)) return array_values(array_filter(array_map('strval', $raw)));
+    if (!is_string($raw) || trim($raw) === '') return null;
+    $dec = json_decode($raw, true);
+    if (!is_array($dec)) return null;
+    return array_values(array_filter(array_map('strval', $dec)));
+}
+
+function ensure_users_allowed_pages_column($pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM users LIKE 'allowed_pages'")->fetch();
+        if (!$col) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN allowed_pages TEXT NULL");
+        }
+    } catch (Throwable $e) {
+        // Ignore if already exists or lack alter permission
+    }
+}
+
 function current_user($pdo) {
     $cfg = env_config();
     $accessSecret = jwt_secret('access');
@@ -1103,28 +1125,6 @@ function current_user($pdo) {
     if (!$payload && !empty($_COOKIE['refreshToken'])) {
         $payload = verify_jwt_hs256($_COOKIE['refreshToken'], $refreshSecret);
     }
-
-function decode_allowed_pages($raw) {
-    if (is_array($raw)) return array_values(array_filter(array_map('strval', $raw)));
-    if (!is_string($raw) || trim($raw) === '') return null;
-    $dec = json_decode($raw, true);
-    if (!is_array($dec)) return null;
-    return array_values(array_filter(array_map('strval', $dec)));
-}
-
-function ensure_users_allowed_pages_column($pdo) {
-    static $checked = false;
-    if ($checked) return;
-    $checked = true;
-    try {
-        $col = $pdo->query("SHOW COLUMNS FROM users LIKE 'allowed_pages'")->fetch();
-        if (!$col) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN allowed_pages TEXT NULL");
-        }
-    } catch (Throwable $e) {
-        // Ignore if already exists or lack alter permission
-    }
-}
 
     // 4. Resolve user from verified token payload
     if ($payload && (!empty($payload['id']) || !empty($payload['email']))) {
