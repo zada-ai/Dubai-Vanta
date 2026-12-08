@@ -1359,16 +1359,7 @@ if (preg_match('#^/api/admin-import-products/?$#', $path)) {
 
 function resolve_local_product_images($sku, $images) {
     $skuClean = strtolower(trim((string)$sku));
-    $needsFallback = empty($images);
-    if (!$needsFallback) {
-        foreach ($images as $u) {
-            if (stripos((string)$u, 'arabiadropship.com') !== false) {
-                $needsFallback = true;
-                break;
-            }
-        }
-    }
-    if ($needsFallback && $skuClean !== '') {
+    if (empty($images) && $skuClean !== '') {
         $pattern = __DIR__ . '/storage/uploads/' . $skuClean . '-img-*.{webp,jpg,jpeg,png}';
         $found = glob($pattern, GLOB_BRACE);
         if (is_array($found) && !empty($found)) {
