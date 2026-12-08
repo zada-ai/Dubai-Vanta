@@ -2794,7 +2794,7 @@ if ($method === 'POST' && preg_match('#^/api/orders/?$#', $path)) {
 
 // 7.0. POST /api/auth/login (With Rate Limiting: 5 attempts per 15 minutes)
 if ($method === 'POST' && preg_match('#^/api/auth/login/?$#', $path)) {
-    check_rate_limit('login', 5, 900);
+    check_rate_limit('login', 15, 300);
     $inputData = json_decode($input, true) ?: $_POST;
     $email = trim(strtolower($inputData['email'] ?? ''));
     $password = $inputData['password'] ?? '';

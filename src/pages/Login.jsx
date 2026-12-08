@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { loadGoogleIdentity } from '../utils/googleIdentity';
-import { RiGoogleFill, RiMailLine, RiLockPasswordLine, RiShieldKeyholeLine } from 'react-icons/ri';
+import { RiGoogleFill, RiMailLine, RiLockPasswordLine, RiShieldKeyholeLine, RiEyeLine, RiEyeOffLine } from 'react-icons/ri';
 
 const Login = () => {
   // Google sign-in script loads only on this page (see utils/googleIdentity.js)
@@ -21,6 +21,8 @@ const Login = () => {
     rememberMe: false
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   const [failedAttempts, setFailedAttempts] = useState(() => {
     try {
@@ -87,6 +89,7 @@ const Login = () => {
       return;
     }
 
+    setLoginError('');
     setIsLoading(true);
     try {
       const success = await login(formData.email, formData.password);
@@ -107,6 +110,7 @@ const Login = () => {
           : (redirectUrl === '/' ? '/welcome?mode=login' : redirectUrl);
         navigate(target);
       } else {
+        setLoginError('Invalid email or password. Agar Chrome ne purana password autofill kiya hai to eye icon se check karke sahi password likhein.');
         const nextFails = failedAttempts + 1;
         setFailedAttempts(nextFails);
         try {
@@ -220,17 +224,32 @@ const Login = () => {
             </div>
             <div className="relative">
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 name="password"
                 required
                 value={formData.password}
                 onChange={handleChange}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
               />
               <RiLockPasswordLine className="absolute left-3.5 top-3.5 text-slate-400 w-4 h-4" />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-2.5 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <RiEyeOffLine className="w-4 h-4" /> : <RiEyeLine className="w-4 h-4" />}
+              </button>
             </div>
           </div>
+
+          {/* Inline Error Banner */}
+          {loginError && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-xs font-semibold">
+              {loginError}
+            </div>
+          )}
 
           {/* Remember Me */}
           <div className="flex items-center gap-2 mt-1">
