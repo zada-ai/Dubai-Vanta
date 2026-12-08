@@ -77,7 +77,6 @@ Options -Indexes
   # HTML must revalidate to get latest app versions
   <FilesMatch "\.(html|htm)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
-    Header set X-Robots-Tag "index, follow"
   </FilesMatch>
 
   # Uploaded files are data only: SVGs cannot run scripts
