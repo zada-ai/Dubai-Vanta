@@ -494,6 +494,7 @@ const ProductView = ({ id, product, products }) => {
                       key={idx}
                       src={imgSrc}
                       alt={idx === 0 ? product.name : `${product.name} - ${idx + 1}`}
+                      referrerPolicy="no-referrer"
                       draggable={false}
                       className="w-full h-full object-cover object-center shrink-0 pointer-events-none"
                     />
