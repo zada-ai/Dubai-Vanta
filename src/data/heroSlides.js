@@ -3,7 +3,7 @@
 // site's brand gradient (plum, berry, gold). The gradient classes must stay written out here so
 // Tailwind generates them. The button arrow is drawn by the Hero component, so the button
 // text has no "→".
-const IMG = 'https://new.arabiadropship.com/public/assets/images/products';
+const IMG = '/storage/uploads/products';
 
 export const productHeroSlides = [
   {
@@ -12,7 +12,7 @@ export const productHeroSlides = [
     subtitle: 'Electronics & Smart Gadgets',
     description:
       'Explore online shopping in Dubai with Vanta Dubai. Discover smart gadgets, wireless audio and mobile accessories that keep you connected—from your morning commute to your evening entertainment.',
-    image: `${IMG}/nn2_68d52d8745f94.jpg`,
+    image: `${IMG}/nn2_68d52d8745f94.webp`,
     link: '/category/electronics',
     btnText: 'Shop Electronics',
     bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
@@ -24,7 +24,7 @@ export const productHeroSlides = [
     subtitle: 'Beauty, Grooming & Personal Care',
     description:
       'Enjoy online shopping in Dubai with Vanta Dubai. Explore skincare, grooming essentials and beauty tools to bring more care to your routine, from morning preparation to evening self-care.',
-    image: `${IMG}/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg`,
+    image: `${IMG}/ipl-laser-hair-removal-device-for-women-and-men-423-075.webp`,
     link: '/category/beauty',
     btnText: 'Shop Health & Beauty',
     bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',
@@ -36,7 +36,7 @@ export const productHeroSlides = [
     subtitle: 'Home, Kitchen & Everyday Essentials',
     description:
       'Enjoy online shopping in Dubai with Vanta Dubai. Discover kitchen accessories, home décor and practical storage solutions that bring comfort, order and your personal style to everyday living.',
-    image: `${IMG}/cloud-rain-humidifier-408-571.jpg`,
+    image: `${IMG}/cloud-rain-humidifier-408-571.webp`,
     link: '/category/home-decor',
     btnText: 'Shop Home & Living',
     bgColor: 'from-[#35152F] via-[#A83E68] to-[#D9A441]',

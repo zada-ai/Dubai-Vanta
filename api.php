@@ -376,20 +376,20 @@ try {
         $replaceable = $current === false
             || preg_match('/AeroSound|Vanta Chrono|Royal Oud|images\.unsplash\.com|IPL Laser Hair Removal Device|Haino Teko G9 Mini/i', (string)$current);
         if ($replaceable) {
-            $img = 'https://new.arabiadropship.com/public/assets/images/products';
+            $img = '/storage/uploads/products';
             // Same content and gradient classes as src/data/heroSlides.js
             $slides = [
                 ['id' => 1, 'title' => 'Smarter Tech for Everyday Living.', 'subtitle' => 'Electronics & Smart Gadgets',
                  'description' => 'Explore online shopping in Dubai with Vanta Dubai. Discover smart gadgets, wireless audio and mobile accessories that keep you connected—from your morning commute to your evening entertainment.',
-                 'image' => "$img/nn2_68d52d8745f94.jpg", 'link' => '/category/electronics', 'btnText' => 'Shop Electronics',
+                 'image' => "$img/nn2_68d52d8745f94.webp", 'link' => '/category/electronics', 'btnText' => 'Shop Electronics',
                  'bgColor' => 'from-[#35152F] via-[#A83E68] to-[#D9A441]', 'textColor' => 'text-white'],
                 ['id' => 2, 'title' => 'Your Daily Ritual. Your Personal Confidence.', 'subtitle' => 'Beauty, Grooming & Personal Care',
                  'description' => 'Enjoy online shopping in Dubai with Vanta Dubai. Explore skincare, grooming essentials and beauty tools to bring more care to your routine, from morning preparation to evening self-care.',
-                 'image' => "$img/ipl-laser-hair-removal-device-for-women-and-men-423-075.jpg", 'link' => '/category/beauty', 'btnText' => 'Shop Health & Beauty',
+                 'image' => "$img/ipl-laser-hair-removal-device-for-women-and-men-423-075.webp", 'link' => '/category/beauty', 'btnText' => 'Shop Health & Beauty',
                  'bgColor' => 'from-[#35152F] via-[#A83E68] to-[#D9A441]', 'textColor' => 'text-white'],
                 ['id' => 3, 'title' => 'Make Your Space Feel Like Home.', 'subtitle' => 'Home, Kitchen & Everyday Essentials',
                  'description' => 'Enjoy online shopping in Dubai with Vanta Dubai. Discover kitchen accessories, home décor and practical storage solutions that bring comfort, order and your personal style to everyday living.',
-                 'image' => "$img/cloud-rain-humidifier-408-571.jpg", 'link' => '/category/home-decor', 'btnText' => 'Shop Home & Living',
+                 'image' => "$img/cloud-rain-humidifier-408-571.webp", 'link' => '/category/home-decor', 'btnText' => 'Shop Home & Living',
                  'bgColor' => 'from-[#35152F] via-[#A83E68] to-[#D9A441]', 'textColor' => 'text-white'],
             ];
             if ($current !== false) {
@@ -746,6 +746,106 @@ try {
     // No server log is available on the hosting: keep the reason in a private file (storage/cache is blocked from the web)
     @mkdir(__DIR__ . '/storage/cache', 0755, true);
     @file_put_contents(__DIR__ . '/storage/cache/admin_access_error.txt', date('c') . ' step=' . ($accessStep ?? '?') . ' ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+
+// Local product images (Dec 2026): the supplier (arabiadropship) image links stopped working.
+// Their images were converted to WebP in storage/uploads/products/<supplier file name>.webp.
+// Any product image URL on the supplier host whose local copy exists is pointed at that copy.
+// Runs again whenever the number of local files changes (new image batches); old values are backed up.
+function local_product_image_url($url) {
+    if (!is_string($url) || !preg_match('#^https?://[^/]*arabiadropship\.com/.*/([^/?\#]+)$#i', trim($url), $m)) return $url;
+    $base = preg_replace('/[^A-Za-z0-9._-]/', '-', preg_replace('/\.[a-z0-9]+$/i', '', rawurldecode($m[1])));
+    return is_file(__DIR__ . '/storage/uploads/products/' . $base . '.webp') ? '/storage/uploads/products/' . $base . '.webp' : $url;
+}
+function local_product_images_walk($value, &$changed) {
+    if (is_array($value)) {
+        foreach ($value as $k => $v) $value[$k] = local_product_images_walk($v, $changed);
+        return $value;
+    }
+    $new = local_product_image_url($value);
+    if ($new !== $value) $changed = true;
+    return $new;
+}
+function local_product_images_field($raw, &$changed) {
+    if ($raw === null || $raw === '') return $raw;
+    $dec = json_decode($raw, true);
+    if (is_array($dec)) {
+        $c = false;
+        $dec = local_product_images_walk($dec, $c);
+        if (!$c) return $raw;
+        $changed = true;
+        return json_encode($dec, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+    $parts = strpos($raw, '|') !== false ? array_map('trim', explode('|', $raw)) : [trim($raw)];
+    $c = false;
+    $parts = local_product_images_walk($parts, $c);
+    if (!$c) return $raw;
+    $changed = true;
+    return implode('|', $parts);
+}
+try {
+    $localDir = __DIR__ . '/storage/uploads/products';
+    $localCount = is_dir($localDir) ? count(glob($localDir . '/*.webp') ?: []) : 0;
+    $localDone = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'migration_local_images' LIMIT 1")->fetchColumn();
+    if ($localCount > 0 && (string)$localDone !== (string)$localCount
+        && $pdo->query("SELECT GET_LOCK('vanta_local_images', 0)")->fetchColumn()) {
+        @set_time_limit(300);
+        @ignore_user_abort(true);
+        $pdo->exec("CREATE TABLE IF NOT EXISTS product_image_backup (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            product_id VARCHAR(64) NOT NULL,
+            image LONGTEXT NULL,
+            color_images LONGTEXT NULL,
+            reason VARCHAR(100) NOT NULL,
+            backed_up_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_pib_product (product_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS settings_backup (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          `key` VARCHAR(191) NOT NULL,
+          `value` LONGTEXT,
+          reason VARCHAR(100) NOT NULL,
+          backed_up_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $rows = $pdo->query("SELECT id, image, color_images FROM products WHERE image LIKE '%arabiadropship%' OR color_images LIKE '%arabiadropship%'")->fetchAll();
+        $backup = $pdo->prepare("INSERT INTO product_image_backup (product_id, image, color_images, reason) VALUES (:id, :i, :c, :r)");
+        $update = $pdo->prepare("UPDATE products SET image = :i, color_images = :c WHERE id = :id");
+        $reason = 'local_images_' . $localCount;
+        $moved = 0;
+        foreach ($rows as $r) {
+            $changed = false;
+            $img = local_product_images_field($r['image'], $changed);
+            $col = local_product_images_field($r['color_images'], $changed);
+            if (!$changed) continue;
+            $pdo->beginTransaction();
+            $backup->execute([':id' => $r['id'], ':i' => $r['image'], ':c' => $r['color_images'], ':r' => $reason]);
+            $update->execute([':i' => $img, ':c' => $col, ':id' => $r['id']]);
+            $pdo->commit();
+            $moved++;
+            foreach (product_image_list($img) as $u) {
+                if (strpos($u, '/storage/uploads/products/') === 0) { try { media_register($pdo, $u); } catch (Throwable $e) {} }
+            }
+        }
+        // Hero slides use supplier images too
+        $heroRaw = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'heroSlides' LIMIT 1")->fetchColumn();
+        if ($heroRaw !== false && stripos($heroRaw, 'arabiadropship') !== false) {
+            $changed = false;
+            $heroNew = local_product_images_field($heroRaw, $changed);
+            if ($changed) {
+                $pdo->prepare("INSERT INTO settings_backup (`key`, `value`, reason) VALUES ('heroSlides', :v, :r)")->execute([':v' => $heroRaw, ':r' => $reason]);
+                $pdo->prepare("UPDATE settings SET `value` = :v WHERE `key` = 'heroSlides'")->execute([':v' => $heroNew]);
+            }
+        }
+        $pdo->prepare("INSERT INTO settings (`key`, `value`) VALUES ('migration_local_images', :v) ON DUPLICATE KEY UPDATE `value` = :v2")
+            ->execute([':v' => (string)$localCount, ':v2' => (string)$localCount]);
+        if ($moved) @unlink(__DIR__ . '/storage/cache/sitemap.xml');
+        $pdo->query("SELECT RELEASE_LOCK('vanta_local_images')");
+    }
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    error_log('[api.php] local images notice: ' . $e->getMessage());
+    @mkdir(__DIR__ . '/storage/cache', 0755, true);
+    @file_put_contents(__DIR__ . '/storage/cache/local_images_error.txt', date('c') . ' ' . $e->getMessage() . "\n", FILE_APPEND);
 }
 
 // One-time brand cleanup (Dec 2026, task D1): the settings still carried the AeroStore template.
