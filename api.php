@@ -1378,6 +1378,8 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
     http_response_code($status);
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-cache, no-store, must-revalidate');
+    // Same as the other HTML pages (.htaccess); an unknown product is not indexed
+    header('X-Robots-Tag: ' . ($status === 404 ? 'noindex, follow' : 'index, follow'));
     if ($method === 'GET') readfile(__DIR__ . '/index.html');
     exit;
 }
