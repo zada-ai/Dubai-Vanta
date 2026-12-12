@@ -25,6 +25,67 @@ import {
   RiArrowRightSLine
 } from 'react-icons/ri';
 
+// Product description: blank lines separate blocks; "### " is a sub-heading, "- " lines are a
+// bullet list and **text** is bold. Plain supplier text without these still shows as paragraphs.
+const renderInlineBold = (text) =>
+  String(text).split(/(\*\*[^*]+\*\*)/g).map((part, i) => {
+    const m = part.match(/^\*\*([^*]+)\*\*$/);
+    return m ? <strong key={i} className="font-bold text-slate-800 dark:text-slate-200">{m[1]}</strong> : <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+
+const renderDescription = (text) => {
+  // Read line by line so a heading can sit directly above its list
+  const out = [];
+  let para = [];
+  let list = [];
+  const flushPara = () => {
+    if (para.length) out.push(<p key={out.length} className="whitespace-pre-line">{renderInlineBold(para.join('\n'))}</p>);
+    para = [];
+  };
+  const flushList = () => {
+    if (list.length) {
+      out.push(
+        <ul key={out.length} className="list-disc pl-5 space-y-1">
+          {list.map((l, i) => <li key={i}>{renderInlineBold(l)}</li>)}
+        </ul>
+      );
+    }
+    list = [];
+  };
+  for (const raw of String(text || '').replace(/\r\n/g, '\n').split('\n')) {
+    const line = raw.trim();
+    if (!line) { flushPara(); flushList(); continue; }
+    if (/^#{2,3}\s+/.test(line)) {
+      flushPara(); flushList();
+      out.push(<h3 key={out.length} className="text-base font-bold text-slate-900 dark:text-white pt-2">{line.replace(/^#{2,3}\s+/, '')}</h3>);
+    } else if (/^[-•*]\s+/.test(line)) {
+      flushPara();
+      list.push(line.replace(/^[-•*]\s+/, ''));
+    } else {
+      flushList();
+      para.push(line);
+    }
+  }
+  flushPara(); flushList();
+  return out;
+};
+
+// Plain text of a description for meta tags and schema (no markdown marks)
+const descriptionPlain = (text) =>
+  String(text || '')
+    .replace(/^#{2,3}\s+.*$/gm, '')
+    .replace(/^[-•*]\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const metaSnippet = (text, max = 160) => {
+  const t = descriptionPlain(text);
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  return cut.slice(0, cut.lastIndexOf(' ') > 80 ? cut.lastIndexOf(' ') : cut.length) + '…';
+};
+
 const ProductDetails = () => {
   const { id } = useParams();
   const { productsList } = useApp();
@@ -280,7 +341,7 @@ const ProductView = ({ id, product, products }) => {
       descTag.setAttribute('name', 'description');
       document.head.appendChild(descTag);
     }
-    descTag.setAttribute('content', product.description ? product.description.slice(0, 160) : `${product.name} available at Vanta Dubai.`);
+    descTag.setAttribute('content', product.description ? metaSnippet(product.description) : `${product.name} available at Vanta Dubai.`);
 
     // Canonical + OG for this product (self-referencing, non-www)
     const productUrl = canonicalFor(seoSettings, `/product/${product.slug || product.id}`);
@@ -321,7 +382,7 @@ const ProductView = ({ id, product, products }) => {
           name: product.name,
           url: productUrl,
           image: (product.images && product.images.length > 0 ? product.images : [product.image]).filter(Boolean).map(absolute),
-          description: product.description ? product.description.slice(0, 500) : `${product.name} available at Vanta Dubai.`,
+          description: product.description ? metaSnippet(product.description, 500) : `${product.name} available at Vanta Dubai.`,
           sku: product.sku || String(product.id),
           brand: { '@type': 'Brand', name: product.brand || 'Vanta Dubai' },
           offers: {
@@ -807,9 +868,9 @@ const ProductView = ({ id, product, products }) => {
         {/* Tab Panels */}
         <div className="text-left py-2 min-h-[160px]">
           {activeTab === 'description' && (
-            <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-4xl">
-              {product.description}
-            </p>
+            <div className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-4xl space-y-3">
+              {renderDescription(product.description)}
+            </div>
           )}
 
           {activeTab === 'specifications' && (

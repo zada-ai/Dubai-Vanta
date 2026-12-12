@@ -897,6 +897,61 @@ try {
     error_log('[api.php] indexes notice: ' . $e->getMessage());
 }
 
+// SEO product descriptions (Dec 2026): seed/product_descriptions/batch_*.php each return
+// [slug => ['h' => sha1 of the old description (whitespace collapsed), 'd' => new description]].
+// A product is updated only if its description is still the old one (admin edits are never
+// overwritten); the old text is kept in product_content_backup. Each batch file runs once.
+try {
+    $descFiles = glob(__DIR__ . '/seed/product_descriptions/batch_*.php') ?: [];
+    if ($descFiles) {
+        $doneRaw = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'migration_product_desc' LIMIT 1")->fetchColumn();
+        $doneList = $doneRaw ? (json_decode($doneRaw, true) ?: []) : [];
+        $pending = array_values(array_filter($descFiles, fn($f) => !in_array(basename($f), $doneList, true)));
+        if ($pending && $pdo->query("SELECT GET_LOCK('vanta_product_desc', 0)")->fetchColumn()) {
+            @set_time_limit(300);
+            @ignore_user_abort(true);
+            $pdo->exec("CREATE TABLE IF NOT EXISTS product_content_backup (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                product_id VARCHAR(64) NOT NULL,
+                description LONGTEXT NULL,
+                reason VARCHAR(100) NOT NULL,
+                backed_up_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_pcb_product (product_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            $find = $pdo->prepare('SELECT id, description FROM products WHERE slug = :s LIMIT 1');
+            $backup = $pdo->prepare('INSERT INTO product_content_backup (product_id, description, reason) VALUES (:id, :d, :r)');
+            $update = $pdo->prepare('UPDATE products SET description = :d WHERE id = :id');
+            $log = [];
+            foreach ($pending as $file) {
+                $items = require $file;
+                $updated = $skipped = 0;
+                foreach (is_array($items) ? $items : [] as $slug => $item) {
+                    $find->execute([':s' => $slug]);
+                    $row = $find->fetch();
+                    $oldNorm = $row ? trim(preg_replace('/\s+/u', ' ', (string)$row['description'])) : null;
+                    if (!$row || sha1($oldNorm) !== $item['h']) { $skipped++; continue; }
+                    $pdo->beginTransaction();
+                    $backup->execute([':id' => $row['id'], ':d' => $row['description'], ':r' => 'seo_desc_' . basename($file, '.php')]);
+                    $update->execute([':d' => trim($item['d']), ':id' => $row['id']]);
+                    $pdo->commit();
+                    $updated++;
+                }
+                $doneList[] = basename($file);
+                $log[] = basename($file) . ": updated $updated, skipped $skipped";
+            }
+            $pdo->prepare("INSERT INTO settings (`key`, `value`) VALUES ('migration_product_desc', :v) ON DUPLICATE KEY UPDATE `value` = :v2")
+                ->execute([':v' => json_encode($doneList), ':v2' => json_encode($doneList)]);
+            @mkdir(__DIR__ . '/storage/cache', 0755, true);
+            @file_put_contents(__DIR__ . '/storage/cache/product_desc_log.txt', date('c') . ' ' . implode('; ', $log) . "\n", FILE_APPEND);
+            $pdo->query("SELECT RELEASE_LOCK('vanta_product_desc')");
+        }
+    }
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    error_log('[api.php] product descriptions notice: ' . $e->getMessage());
+    @file_put_contents(__DIR__ . '/storage/cache/product_desc_error.txt', date('c') . ' ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+
 // One-time (Dec 2026): 12 buying-guide articles (seed/blogs_2026_12.php). An article whose slug
 // already exists is left alone, so admin edits are never overwritten.
 try {
