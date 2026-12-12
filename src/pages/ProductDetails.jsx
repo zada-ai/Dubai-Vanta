@@ -493,7 +493,7 @@ const ProductView = ({ id, product, products }) => {
                     <img
                       key={idx}
                       src={imgSrc}
-                      alt={idx === 0 ? product.name : `${product.name} - ${idx + 1}`}
+                      alt={product.name}
                       referrerPolicy="no-referrer"
                       draggable={false}
                       className="w-full h-full object-cover object-center shrink-0 pointer-events-none"
@@ -546,7 +546,7 @@ const ProductView = ({ id, product, products }) => {
                       : 'border-transparent opacity-70 hover:opacity-100 hover:border-slate-300 dark:hover:border-slate-800'
                   }`}
                 >
-                  <img src={img} alt={`${product.name} - preview ${idx + 1}`} className="w-full h-full object-cover" />
+                  <img src={img} alt={product.name} className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>

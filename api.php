@@ -848,6 +848,27 @@ try {
     @file_put_contents(__DIR__ . '/storage/cache/local_images_error.txt', date('c') . ' ' . $e->getMessage() . "\n", FILE_APPEND);
 }
 
+// Product images: alt text = the product title (Media Library). Only fills empty alt text.
+// Runs after the local images move; re-runs when that moves more files.
+try {
+    $altKey = (string)$pdo->query("SELECT `value` FROM settings WHERE `key` = 'migration_local_images' LIMIT 1")->fetchColumn();
+    $altDone = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'migration_product_alt' LIMIT 1")->fetchColumn();
+    if ($altKey !== '' && (string)$altDone !== $altKey) {
+        @set_time_limit(300);
+        $setAlt = $pdo->prepare("UPDATE media SET alt_text = :a WHERE url_hash = :h AND (alt_text IS NULL OR alt_text = '')");
+        // Two separate tables, no JOIN (media and products use different collations)
+        foreach ($pdo->query("SELECT name, image FROM products WHERE image LIKE '%/storage/uploads/products/%'")->fetchAll() as $p) {
+            foreach (product_image_list($p['image']) as $u) {
+                if (strpos($u, '/storage/uploads/products/') === 0) $setAlt->execute([':a' => mb_substr((string)$p['name'], 0, 255), ':h' => sha1($u)]);
+            }
+        }
+        $pdo->prepare("INSERT INTO settings (`key`, `value`) VALUES ('migration_product_alt', :v) ON DUPLICATE KEY UPDATE `value` = :v2")
+            ->execute([':v' => $altKey, ':v2' => $altKey]);
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] product alt notice: ' . $e->getMessage());
+}
+
 // One-time brand cleanup (Dec 2026, task D1): the settings still carried the AeroStore template.
 // - store name, SEO titles, canonicals and schema move to Vanta Dubai / vantadubai.com
 // - the template email and phone are blanked (no invented contact details; the owner fills real ones)
