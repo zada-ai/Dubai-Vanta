@@ -869,6 +869,34 @@ try {
     error_log('[api.php] product alt notice: ' . $e->getMessage());
 }
 
+// One-time (Dec 2026): indexes for the common lists (reviews per product, a customer's orders,
+// newest products / orders / media). Each one is skipped if it already exists.
+try {
+    $idxDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_indexes_2026_12' LIMIT 1")->fetchColumn();
+    if (!$idxDone) {
+        @set_time_limit(300);
+        $wanted = [
+            ['reviews', 'idx_reviews_product_created', 'product_id, created_at'],
+            ['orders', 'idx_orders_user', 'user_id'],
+            ['orders', 'idx_orders_created', 'created_at'],
+            ['products', 'idx_products_created', 'created_at'],
+            ['media', 'idx_media_created', 'created_at'],
+        ];
+        $has = $pdo->prepare('SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = :t AND index_name = :i');
+        foreach ($wanted as [$table, $name, $cols]) {
+            try {
+                $has->execute([':t' => $table, ':i' => $name]);
+                if (!$has->fetchColumn()) $pdo->exec("ALTER TABLE `$table` ADD INDEX `$name` ($cols)");
+            } catch (Throwable $e) {
+                error_log("[api.php] index $name notice: " . $e->getMessage());
+            }
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_indexes_2026_12', 'true')");
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] indexes notice: ' . $e->getMessage());
+}
+
 // One-time brand cleanup (Dec 2026, task D1): the settings still carried the AeroStore template.
 // - store name, SEO titles, canonicals and schema move to Vanta Dubai / vantadubai.com
 // - the template email and phone are blanked (no invented contact details; the owner fills real ones)
