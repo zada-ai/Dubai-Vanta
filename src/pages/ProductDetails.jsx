@@ -79,6 +79,23 @@ const descriptionPlain = (text) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+// Questions in a description: a line that is only **...?** followed by its answer line(s),
+// anywhere after a "### ...questions..." or "### FAQ" heading. Used for the FAQPage schema.
+const descriptionFaqs = (text) => {
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n').map((l) => l.trim());
+  const faqs = [];
+  let inFaq = false;
+  let current = null;
+  for (const line of lines) {
+    if (/^#{2,3}\s+/.test(line)) { inFaq = /question|faq/i.test(line); current = null; continue; }
+    if (!inFaq || !line) continue;
+    const q = line.match(/^\*\*(.+\?)\*\*$/);
+    if (q) { current = { q: q[1].trim(), a: [] }; faqs.push(current); }
+    else if (current) current.a.push(line.replace(/^[-•*]\s+/, '').replace(/\*\*([^*]+)\*\*/g, '$1'));
+  }
+  return faqs.filter((f) => f.a.length).map((f) => ({ q: f.q, a: f.a.join(' ') }));
+};
+
 const metaSnippet = (text, max = 160) => {
   const t = descriptionPlain(text);
   if (t.length <= max) return t;
@@ -407,6 +424,14 @@ const ProductView = ({ id, product, products }) => {
         }
       ]
     };
+    const faqs = descriptionFaqs(product.description);
+    if (faqs.length > 0) {
+      productSchema['@graph'].push({
+        '@type': 'FAQPage',
+        '@id': `${productUrl}#faq`,
+        mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } }))
+      });
+    }
 
     let schemaTag = document.getElementById('product-schema-jsonld');
     if (!schemaTag) {
