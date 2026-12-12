@@ -28,6 +28,8 @@ const MainLayout = () => {
 
     // Skip product detail page (ProductDetails component sets individual product SEO & schema)
     if (path.startsWith('/product/')) return;
+    // Blog articles set their own title, description, canonical and schema (BlogDetails)
+    if (path.startsWith('/blog/')) return;
 
     // Determine current route key
     let pageKey = null;
@@ -60,6 +62,8 @@ const MainLayout = () => {
         ? `My Orders | ${storeName || 'Vanta Dubai'}`
         : path.startsWith('/admin')
         ? `Admin Dashboard | ${storeName || 'Vanta Dubai'}`
+        : path === '/blogs'
+        ? 'Blog: Buying Guides & Tips for UAE Shoppers | Vanta Dubai'
         : ['/privacy', '/terms', '/shipping', '/returns'].includes(path)
         ? `${pageContent?.[path.slice(1)]?.bannerTitle || 'Policy'} | Vanta Dubai`
         : `${storeName || 'Vanta Dubai'} | Handcrafted Luxury`
@@ -72,6 +76,8 @@ const MainLayout = () => {
       ? category.description || `Shop ${category.name} at Vanta Dubai with delivery across the UAE and Cash on Delivery.`
       : policyPage?.bannerSubtitle
       ? policyPage.bannerSubtitle
+      : path === '/blogs' && !pageSeo?.metaDescription
+      ? 'Practical buying guides for shoppers in Dubai and the UAE: car accessories, home and kitchen gadgets, smartwatches, beauty tools, gifts and kids toys.'
       : pageSeo?.metaDescription || seoSettings?.metaDescription || 'Discover handcrafted luxury and modern essentials at Vanta Dubai.';
     setMetaTag('name', 'description', activeDesc);
 

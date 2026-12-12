@@ -897,6 +897,38 @@ try {
     error_log('[api.php] indexes notice: ' . $e->getMessage());
 }
 
+// One-time (Dec 2026): 12 buying-guide articles (seed/blogs_2026_12.php). An article whose slug
+// already exists is left alone, so admin edits are never overwritten.
+try {
+    $blogSeedDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_blogs_seed_2026_12' LIMIT 1")->fetchColumn();
+    $seedFile = __DIR__ . '/seed/blogs_2026_12.php';
+    if (!$blogSeedDone && is_file($seedFile)) {
+        $articles = require $seedFile;
+        $exists = $pdo->prepare('SELECT 1 FROM blogs WHERE slug = :s LIMIT 1');
+        $insert = $pdo->prepare('INSERT INTO blogs (id, title, slug, excerpt, content, image, category, author, tags, read_time, is_published, created_at, updated_at)
+            VALUES (:id, :title, :slug, :excerpt, :content, :image, :category, :author, :tags, :rt, 1, :created, :created2)');
+        $added = 0;
+        foreach (is_array($articles) ? $articles : [] as $a) {
+            $exists->execute([':s' => $a['slug']]);
+            if ($exists->fetchColumn()) continue;
+            $words = str_word_count(strip_tags($a['content']));
+            $insert->execute([
+                ':id' => 'vd-' . substr(sha1($a['slug']), 0, 12),
+                ':title' => $a['title'], ':slug' => $a['slug'], ':excerpt' => $a['excerpt'], ':content' => trim($a['content']),
+                ':image' => $a['image'], ':category' => $a['category'], ':author' => 'Vanta Dubai Editorial', ':tags' => $a['tags'],
+                ':rt' => max(3, (int)ceil($words / 200)) . ' min read', ':created' => $a['date'], ':created2' => $a['date'],
+            ]);
+            $added++;
+        }
+        $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('migration_blogs_seed_2026_12', 'true')");
+        if ($added) @unlink(__DIR__ . '/storage/cache/sitemap.xml');
+    }
+} catch (Throwable $e) {
+    error_log('[api.php] blog seed notice: ' . $e->getMessage());
+    @mkdir(__DIR__ . '/storage/cache', 0755, true);
+    @file_put_contents(__DIR__ . '/storage/cache/blog_seed_error.txt', date('c') . ' ' . $e->getMessage() . "\n", FILE_APPEND);
+}
+
 // One-time brand cleanup (Dec 2026, task D1): the settings still carried the AeroStore template.
 // - store name, SEO titles, canonicals and schema move to Vanta Dubai / vantadubai.com
 // - the template email and phone are blanked (no invented contact details; the owner fills real ones)

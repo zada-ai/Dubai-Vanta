@@ -16,6 +16,7 @@ import {
 } from 'react-icons/ri';
 import { useApp } from '../context/AppContext';
 import { DEFAULT_BLOGS, getBlogFirstImage } from '../data/defaultBlogs';
+import { canonicalFor } from '../utils/siteUrl';
 
 const isMockBlog = (b) => {
   if (!b) return false;
@@ -27,10 +28,58 @@ const isMockBlog = (b) => {
     slug.includes('smart-living') || title.includes('aerosound') || title.includes('modern minimalist');
 };
 
+// Inline formatting inside a paragraph or list item: **bold** and [text](url) links.
+// Site links (/product/..., /category/...) stay in the app; other links open in a new tab.
+const renderInline = (text) => {
+  const parts = String(text).split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g);
+  return parts.map((part, i) => {
+    if (!part) return null;
+    const bold = part.match(/^\*\*([^*]+)\*\*$/);
+    if (bold) return <strong key={i} className="font-bold text-slate-900 dark:text-white">{bold[1]}</strong>;
+    const link = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+    if (link) {
+      const cls = 'font-semibold text-primary-700 dark:text-primary-400 underline underline-offset-2 hover:text-primary-900';
+      return link[2].startsWith('/') ? (
+        <Link key={i} to={link[2]} className={cls}>{link[1]}</Link>
+      ) : (
+        <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer" className={cls}>{link[1]}</a>
+      );
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+};
+
+const plainText = (text) =>
+  String(text || '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1').trim();
+
+// Questions under a "## Frequently Asked Questions" (or "## FAQ") heading: each "### Question"
+// followed by its answer paragraphs. Used for the FAQPage schema.
+const extractFaqs = (content) => {
+  const blocks = String(content || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  const faqs = [];
+  let inFaq = false;
+  let current = null;
+  for (const block of blocks) {
+    if (block.startsWith('## ')) {
+      inFaq = /frequently asked|faq/i.test(block);
+      current = null;
+      continue;
+    }
+    if (!inFaq) continue;
+    if (block.startsWith('### ')) {
+      current = { q: plainText(block.replace(/^###\s+/, '')), a: [] };
+      faqs.push(current);
+    } else if (current) {
+      current.a.push(plainText(block.replace(/^[-*]\s+/gm, '').replace(/^\d+\.\s+/gm, '')));
+    }
+  }
+  return faqs.filter((f) => f.q && f.a.length > 0).map((f) => ({ q: f.q, a: f.a.join(' ') }));
+};
+
 const BlogDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { triggerToast } = useApp();
+  const { triggerToast, seoSettings } = useApp();
 
   const [blog, setBlog] = useState(() => {
     // Immediate fallback search
@@ -150,6 +199,97 @@ const BlogDetails = () => {
     };
   }, [id]);
 
+  // Article SEO: title, description, canonical, Open Graph and schema (BlogPosting, BreadcrumbList, FAQPage)
+  useEffect(() => {
+    if (!blog || isMockBlog(blog)) return undefined;
+    const prevTitle = document.title;
+    const url = canonicalFor(seoSettings, `/blog/${blog.slug || blog.id}`);
+    const origin = canonicalFor(seoSettings, '/').replace(/\/$/, '');
+    const absolute = (u) => (!u ? undefined : /^https?:\/\//i.test(u) ? u : origin + (u.startsWith('/') ? u : '/' + u));
+    const description = plainText(blog.excerpt || '').slice(0, 300) || plainText(blog.content || '').slice(0, 160);
+    const image = absolute(getBlogFirstImage(blog));
+
+    document.title = `${blog.title} | Vanta Dubai`;
+    const setMeta = (attr, key, val) => {
+      if (!val) return;
+      let el = document.querySelector(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', val);
+    };
+    setMeta('name', 'description', description);
+    if (blog.tags) setMeta('name', 'keywords', blog.tags);
+    setMeta('property', 'og:type', 'article');
+    setMeta('property', 'og:title', blog.title);
+    setMeta('property', 'og:description', description);
+    setMeta('property', 'og:url', url);
+    setMeta('property', 'og:image', image);
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', url);
+
+    const toIso = (d) => {
+      if (!d) return undefined;
+      const t = new Date(String(d).replace(' ', 'T'));
+      return Number.isNaN(t.getTime()) ? undefined : t.toISOString();
+    };
+    const published = toIso(blog.created_at || blog.createdAt || blog.date);
+    const graph = [
+      {
+        '@type': 'BlogPosting',
+        '@id': `${url}#article`,
+        headline: blog.title,
+        description,
+        image: image ? [image] : undefined,
+        url,
+        mainEntityOfPage: url,
+        datePublished: published,
+        dateModified: toIso(blog.updated_at || blog.updatedAt) || published,
+        articleSection: blog.category || undefined,
+        keywords: blog.tags || undefined,
+        inLanguage: 'en',
+        author: { '@type': 'Organization', name: blog.author || 'Vanta Dubai Editorial', url: origin },
+        publisher: { '@type': 'Organization', name: 'Vanta Dubai', url: origin, logo: { '@type': 'ImageObject', url: `${origin}/vanta-favicon.jpg` } }
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: canonicalFor(seoSettings, '/') },
+          { '@type': 'ListItem', position: 2, name: 'Blog', item: canonicalFor(seoSettings, '/blogs') },
+          { '@type': 'ListItem', position: 3, name: blog.title, item: url }
+        ]
+      }
+    ];
+    const faqs = extractFaqs(blog.content);
+    if (faqs.length > 0) {
+      graph.push({
+        '@type': 'FAQPage',
+        '@id': `${url}#faq`,
+        mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } }))
+      });
+    }
+    let tag = document.getElementById('blog-schema-jsonld');
+    if (!tag) {
+      tag = document.createElement('script');
+      tag.setAttribute('type', 'application/ld+json');
+      tag.setAttribute('id', 'blog-schema-jsonld');
+      document.head.appendChild(tag);
+    }
+    tag.textContent = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph });
+
+    return () => {
+      document.title = prevTitle;
+      document.getElementById('blog-schema-jsonld')?.remove();
+    };
+  }, [blog, seoSettings]);
+
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(window.location.href);
     setCopied(true);
@@ -230,10 +370,24 @@ const BlogDetails = () => {
           <ul key={idx} className="my-4 space-y-2 list-disc list-inside text-slate-700 dark:text-slate-300">
             {items.map((it, i) => (
               <li key={i} className="text-sm sm:text-base leading-relaxed">
-                {it.replace(/^[-*]\s+/, '')}
+                {renderInline(it.replace(/^[-*]\s+/, ''))}
               </li>
             ))}
           </ul>
+        );
+      }
+
+      // Numbered lists (step-by-step answers)
+      if (/^\d+\.\s+/.test(trimmed)) {
+        const items = trimmed.split('\n').filter(Boolean);
+        return (
+          <ol key={idx} className="my-4 space-y-2 list-decimal list-inside text-slate-700 dark:text-slate-300">
+            {items.map((it, i) => (
+              <li key={i} className="text-sm sm:text-base leading-relaxed">
+                {renderInline(it.replace(/^\d+\.\s+/, ''))}
+              </li>
+            ))}
+          </ol>
         );
       }
 
@@ -241,7 +395,7 @@ const BlogDetails = () => {
       if (trimmed.startsWith('> ')) {
         return (
           <blockquote key={idx} className="my-6 pl-4 border-l-4 border-primary-500 italic text-slate-600 dark:text-slate-400 text-base sm:text-lg">
-            {trimmed.replace(/^>\s+/, '')}
+            {renderInline(trimmed.replace(/^>\s+/, ''))}
           </blockquote>
         );
       }
@@ -274,7 +428,7 @@ const BlogDetails = () => {
               if (!pTrimmed) return null;
               return (
                 <p key={pIdx} className="text-sm sm:text-base lg:text-lg text-slate-700 dark:text-slate-300 leading-relaxed sm:leading-loose font-normal">
-                  {pTrimmed}
+                  {renderInline(pTrimmed)}
                 </p>
               );
             })}
@@ -285,7 +439,7 @@ const BlogDetails = () => {
       // Standard Paragraph
       return (
         <p key={idx} className="text-sm sm:text-base lg:text-lg text-slate-700 dark:text-slate-300 leading-relaxed sm:leading-loose mb-6 font-normal">
-          {trimmed}
+          {renderInline(trimmed)}
         </p>
       );
     });
