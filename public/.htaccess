@@ -129,6 +129,11 @@ Options -Indexes
   RewriteCond %{QUERY_STRING} (^|&)category=([^&]+)
   RewriteRule ^shop/?$ /category/%2? [R=301,L,NE]
 
+  # SEO (Dec 2026): blog, category and info pages also go through api.php, which writes each page's own
+  # title, description and canonical into the HTML (index.html alone points every page at the home page)
+  RewriteRule ^(blog|category)/[^/]+/?$ api.php [L]
+  RewriteRule ^(shop|blogs|about|contact|faq|privacy|terms|shipping|returns)/?$ api.php [L]
+
   # 1. Direct access to storage & uploads
   RewriteRule ^uploads/(.*)$ storage/uploads/$1 [L]
   RewriteRule ^storage/(.*)$ storage/$1 [L]

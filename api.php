@@ -1427,6 +1427,113 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 header('Content-Type: application/json; charset=utf-8');
 
+// ---- Per-page <head> for crawlers (Dec 2026) ----
+// index.html ships one title, description and canonical (the home page). Served as-is for product,
+// blog, category and info pages, it told Google that every page was a copy of the home page
+// ("Alternate page with proper canonical tag"), so almost nothing was indexed. These helpers
+// rewrite those three tags (and add Open Graph tags) per page before the app takes over.
+function vd_meta_snippet($text, int $max = 160): string {
+    $t = preg_replace('/^#{1,6}\s+.*$/mu', '', (string)$text);   // headings are not sentences
+    $t = preg_replace('/^\s*[-•*]\s+/mu', '', $t);
+    $t = str_replace(['**', '__'], '', $t);
+    $t = trim(preg_replace('/\s+/u', ' ', strip_tags($t)));
+    if (mb_strlen($t) <= $max) return $t;
+    $cut = mb_substr($t, 0, $max - 1);
+    $sp = mb_strrpos($cut, ' ');
+    if ($sp !== false && $sp > $max * 0.6) $cut = mb_substr($cut, 0, $sp);
+    return rtrim($cut, " ,.;:-") . '…';
+}
+function vd_page_html(string $title, string $desc, string $canonical, string $image = '', string $type = 'website'): string {
+    $html = (string)@file_get_contents(__DIR__ . '/index.html');
+    if ($html === '') return '';
+    $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $html = preg_replace('#<title>.*?</title>#s', '<title>' . $e($title) . '</title>', $html, 1);
+    $html = preg_replace('#<meta name="description"[^>]*>#', '<meta name="description" content="' . $e($desc) . '" />', $html, 1);
+    $og = '<link rel="canonical" href="' . $e($canonical) . '" />'
+        . "\n    " . '<meta property="og:type" content="' . $e($type) . '" />'
+        . "\n    " . '<meta property="og:site_name" content="Vanta Dubai" />'
+        . "\n    " . '<meta property="og:title" content="' . $e($title) . '" />'
+        . "\n    " . '<meta property="og:description" content="' . $e($desc) . '" />'
+        . "\n    " . '<meta property="og:url" content="' . $e($canonical) . '" />';
+    if ($image !== '') {
+        $img = preg_match('#^https?://#i', $image) ? $image : 'https://vantadubai.com/' . ltrim($image, '/');
+        $og .= "\n    " . '<meta property="og:image" content="' . $e($img) . '" />';
+    }
+    return preg_replace('#<link rel="canonical"[^>]*>#', $og, $html, 1);
+}
+function vd_first_image($raw): string {
+    $raw = trim((string)$raw);
+    if ($raw === '') return '';
+    $j = json_decode($raw, true);
+    if (is_array($j)) { foreach ($j as $v) { if (is_string($v) && $v !== '') return $v; } return ''; }
+    return $raw;
+}
+function vd_send_page(int $status, string $html, string $method): void {
+    http_response_code($status);
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-cache, no-store, must-revalidate');
+    header('X-Robots-Tag: ' . ($status === 404 ? 'noindex, follow' : 'index, follow'));
+    if ($method === 'GET') {
+        if ($html !== '') echo $html; else readfile(__DIR__ . '/index.html');
+    }
+    exit;
+}
+
+// GET /blog/<slug or id> and /category/<id> (rewritten here by .htaccess): own head tags; unknown -> real 404
+if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/([^/]+)/?$#', $path, $bm)) {
+    $ref = rawurldecode($bm[2]);
+    $html = '';
+    $status = 200;
+    try {
+        if ($bm[1] === 'blog') {
+            $q = $pdo->prepare('SELECT id, slug, title, excerpt, content, image FROM blogs WHERE (slug = :s OR id = :id) AND (is_published = 1 OR is_published IS NULL) LIMIT 1');
+            $q->execute([':s' => $ref, ':id' => $ref]);
+            $b = $q->fetch();
+            if ($b) {
+                $html = vd_page_html($b['title'] . ' | Vanta Dubai', vd_meta_snippet($b['excerpt'] ?: $b['content']),
+                    'https://vantadubai.com/blog/' . rawurlencode($b['slug'] ?: $b['id']), vd_first_image($b['image']), 'article');
+            } else {
+                $status = 404;
+            }
+        } else {
+            $q = $pdo->prepare('SELECT id, name, description, image FROM categories WHERE id = :id LIMIT 1');
+            $q->execute([':id' => $ref]);
+            $c = $q->fetch();
+            if ($c) {
+                $page = max(1, (int)($_GET['page'] ?? 1));
+                $canon = 'https://vantadubai.com/category/' . rawurlencode($c['id']) . ($page > 1 ? '?page=' . $page : '');
+                $html = vd_page_html($c['name'] . ($page > 1 ? ' - Page ' . $page : '') . ' | Shop Online in the UAE | Vanta Dubai',
+                    vd_meta_snippet($c['description'] ?: 'Shop ' . $c['name'] . ' at Vanta Dubai with delivery across the UAE and Cash on Delivery.'),
+                    $canon, vd_first_image($c['image']));
+            } else {
+                $status = 404;
+            }
+        }
+    } catch (Throwable $e) {
+        $status = 200; // database trouble: let the app try, never show a false 404
+    }
+    vd_send_page($status, $html, $method);
+}
+
+// GET info pages (rewritten here by .htaccess): self canonical instead of the home page's
+if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(shop|blogs|about|contact|faq|privacy|terms|shipping|returns)/?$#', $path, $im)) {
+    $pages = [
+        'shop'     => ['Shop All Products | Online Shopping in the UAE | Vanta Dubai', 'Browse all products at Vanta Dubai: electronics, beauty, home, kitchen, car accessories, toys and more, with delivery across the UAE and Cash on Delivery.'],
+        'blogs'    => ['Blog: Buying Guides & Tips for UAE Shoppers | Vanta Dubai', 'Practical buying guides for shoppers in Dubai and the UAE: car accessories, home and kitchen gadgets, smartwatches, beauty tools, gifts and kids toys.'],
+        'about'    => ['About Us | Vanta Dubai', 'Vanta Dubai is an online store for everyday essentials in the UAE, with delivery across the Emirates and Cash on Delivery.'],
+        'contact'  => ['Contact Us | Vanta Dubai', 'Contact Vanta Dubai for questions about orders, delivery, returns and products.'],
+        'faq'      => ['FAQ | Vanta Dubai', 'Answers to common questions about ordering, delivery, payment and returns at Vanta Dubai.'],
+        'privacy'  => ['Privacy Policy | Vanta Dubai', 'How Vanta Dubai collects, uses and protects your personal information.'],
+        'terms'    => ['Terms & Conditions | Vanta Dubai', 'The terms and conditions for shopping at Vanta Dubai.'],
+        'shipping' => ['Shipping Policy | Vanta Dubai', 'Delivery areas, times and charges for orders from Vanta Dubai across the UAE.'],
+        'returns'  => ['Returns & Refunds | Vanta Dubai', 'How to return an item and get a refund from Vanta Dubai.'],
+    ];
+    [$t, $d] = $pages[$im[1]];
+    $canon = 'https://vantadubai.com/' . $im[1];
+    if ($im[1] === 'shop') { $page = max(1, (int)($_GET['page'] ?? 1)); if ($page > 1) $canon .= '?page=' . $page; }
+    vd_send_page(200, vd_page_html($t, $d, $canon), $method);
+}
+
 // GET /product/<anything> (rewritten here by .htaccess; tasks D5 + Admin Access R04/R06, U07/U11):
 // - current slug            -> the app page, 200
 // - product UUID or old slug -> one 301 straight to the current /product/<slug> (no chains)
@@ -1434,8 +1541,9 @@ header('Content-Type: application/json; charset=utf-8');
 if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/?$#', $path, $pm)) {
     $ref = rawurldecode($pm[1]);
     $status = 404;
+    $html = '';
     try {
-        $q = $pdo->prepare('SELECT id, slug FROM products WHERE slug = :s OR id = :id LIMIT 1');
+        $q = $pdo->prepare('SELECT id, slug, name, description, image FROM products WHERE slug = :s OR id = :id LIMIT 1');
         $q->execute([':s' => $ref, ':id' => $ref]);
         $row = $q->fetch();
         if (!$row) {
@@ -1445,7 +1553,7 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
                 $h->execute([':s' => $ref]);
                 $ownerId = $h->fetchColumn();
                 if ($ownerId !== false) {
-                    $p2 = $pdo->prepare('SELECT id, slug FROM products WHERE id = :id LIMIT 1');
+                    $p2 = $pdo->prepare('SELECT id, slug, name, description, image FROM products WHERE id = :id LIMIT 1');
                     $p2->execute([':id' => (string)$ownerId]);
                     $row = $p2->fetch();
                 }
@@ -1458,17 +1566,14 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
                 exit;
             }
             $status = 200;
+            $html = vd_page_html($row['name'] . ' | Vanta Dubai', vd_meta_snippet($row['description'] ?: $row['name']),
+                'https://vantadubai.com/product/' . rawurlencode($row['slug'] ?: $row['id']), vd_first_image($row['image']), 'product');
         }
     } catch (Throwable $e) {
         $status = 200; // database trouble: let the app try, never show a false 404
     }
-    http_response_code($status);
-    header('Content-Type: text/html; charset=utf-8');
-    header('Cache-Control: no-cache, no-store, must-revalidate');
     // Same as the other HTML pages (.htaccess); an unknown product is not indexed
-    header('X-Robots-Tag: ' . ($status === 404 ? 'noindex, follow' : 'index, follow'));
-    if ($method === 'GET') readfile(__DIR__ . '/index.html');
-    exit;
+    vd_send_page($status, $html, $method);
 }
 
 // GET /sitemap.xml (rewritten here by .htaccess): every public page, category, product and blog post.
