@@ -26,6 +26,9 @@ No. It's made for reheating cooked food, not cooking from raw.
 
 **Can I use it in the office?**
 This model runs on 12V, which is the car socket. A wall socket needs a different, mains-powered lunch box.
+
+**What is an electric lunch box?**
+A lunch container with a built-in heating plate, so you can warm cooked food anywhere there's power, without a microwave.
 TEXT],
 'portable-electric-water-dispenser' => ['h' => 'a8a446074af44aa2ed3b7981a3a3f28bc7dbd975', 'd' => <<<'TEXT'
 This electric water dispenser pump fits on top of 5-gallon water bottles and pumps water at the press of a button. Choose 7 preset amounts, from 100ml to 1 litre, or continuous flow. It has a 304 stainless steel outlet, a food-grade silicone hose and an 1800mAh rechargeable battery.
@@ -198,6 +201,9 @@ They stay cooler than foam because air moves through the grid, which helps in ho
 
 **Can a seat cushion help back pain?**
 Many people find it more comfortable on long drives. For ongoing back or tailbone pain, see a doctor or physiotherapist.
+
+**Is a gel seat cushion good?**
+For long sitting, yes. Gel spreads pressure more evenly than a flat seat and stays cooler than memory foam.
 TEXT],
 'stainless-steel-chopping-board-for-kitchen' => ['h' => '3c980d2a3b155087820122ab73022aeb3b963099', 'd' => <<<'TEXT'
 This stainless steel cutting board is 34 x 24 cm and 1 mm thick, made of 100% food-grade steel. It doesn't absorb smells or juices like wood, resists cuts and dents, and the anti-slip base keeps it steady.
@@ -215,6 +221,9 @@ It doesn't scratch into grooves that trap bacteria and is easy to clean. The tra
 
 **Is it good for raw meat?**
 Yes, it's non-porous and easy to wash with hot soapy water.
+
+**Is a stainless steel cutting board safe?**
+Yes. Food-grade stainless steel is non-porous and doesn't react with food. Wash it with hot soapy water after raw meat.
 TEXT],
 'stainless-steel-faucet-shelf' => ['h' => 'deb6dce5496f534f375223940f0c45db12b9f8f5', 'd' => <<<'TEXT'
 This sink caddy clamps onto your tap with a knob, so there's no drilling, glue or suction cups. It holds sponges, scrubbers, brushes and soap, and the open bottom lets water drain away fast. It's made of rust-proof SUS304 stainless steel for the kitchen or bathroom.
@@ -354,6 +363,9 @@ Switch it on and pull the blade gently through the guide a few times, from heel 
 
 **Can it sharpen serrated knives?**
 It's best for straight-edged knives and scissors.
+
+**Is an electric knife sharpener worth it?**
+Yes, if you cook often. It sharpens in seconds at the right angle, which is hard to do by hand.
 TEXT],
 'tile-gap-refiller' => ['h' => '264f1c8112168294e05beb757874999226c735b0', 'd' => <<<'TEXT'
 This tile grout filler makes dirty, cracked grout lines bright white again, without redoing the whole floor. It's waterproof and mould-resistant, for bathroom floors, shower walls, basins, kitchen tiles and balconies. Just draw it along the gap.
@@ -375,6 +387,9 @@ Yes, but scrape a little of the old grout out first, or the new layer may wipe a
 
 **Is it good for shower areas?**
 Yes, it's waterproof and mould-resistant. Let it cure before showering.
+
+**What's the difference between grout and grout filler?**
+Grout fills the gaps when tiles are laid. A grout filler or pen refreshes and seals worn or stained grout lines on top.
 TEXT],
 'titanic' => ['h' => 'e836f69b6887630318c26963cbf5b6405a441d3a', 'd' => <<<'TEXT'
 This liquid motion ornament has a Titanic cruise ship that rocks on gently moving waves and never sinks. Watching it is calming, and it's a fun desk toy for the office or home. It's sealed, so it won't leak even if knocked over.
@@ -516,6 +531,9 @@ It's best for soft foods, vegetables, garlic and nuts. Use a meat grinder for mi
 
 **How do I clean it?**
 Remove the bowl and blade and wash them. Wipe the motor top with a damp cloth.
+
+**Is a food chopper the same as a food processor?**
+No. A chopper is smaller and made for quick jobs like garlic and onions; a food processor handles big batches, dough and slicing.
 TEXT],
 'wok-stove-burner' => ['h' => 'e9070934056233e97ef682981f390e6bf5eef8d2', 'd' => <<<'TEXT'
 This camping stove is small, foldable and windproof, with high heat output for cooking quick meals outdoors. It's light enough for backpacking, desert camping and picnics.
@@ -571,6 +589,9 @@ This collagen peel off mask is an overnight face mask with hydrolysed collagen a
 
 **Is it suitable for sensitive skin?**
 Do a patch test on your jaw first and stop if it stings or turns red.
+
+**Is a peel off mask good for skin?**
+It can lift away surface dirt and leave skin feeling smooth. Don't use it on broken, sunburnt or very sensitive skin.
 TEXT],
 'ayatul-kursi-rings' => ['h' => 'afee3866715e28e606b1f14372842ba8a8473b58', 'd' => <<<'TEXT'
 This Ayatul Kursi ring is a stainless steel Islamic ring engraved with Ayat al-Kursi. The open, adjustable design fits most finger sizes, it won't fade or scratch easily, and it comes in a velvet pouch, ready to give as a gift.
@@ -746,6 +767,10 @@ This jump starter with air compressor combines a 7200A car jump starter, a tyre 
 - Works as a power bank.
 - Corrosion- and wear-resistant build.
 
+### How to use
+- Jump start: connect red to the battery's positive (+) terminal and black to negative (-) or bare metal, switch on, then start the car.
+- Inflate: screw the hose onto the tyre valve, set the target PSI and start the pump; it stops at the preset.
+
 ### Questions and answers
 **Can it start a car with a dead battery?**
 Yes, that's what the jump starter is for. Check that it suits your engine size before buying.
@@ -764,6 +789,11 @@ This portable tyre inflator is a cordless air pump for car tyres, bike tyres and
 - 60W for quick inflation.
 - For car tyres, bikes and balls.
 - Compact design.
+
+### How to use
+- Screw the nozzle onto the tyre valve.
+- Set the pressure from your car's door sticker.
+- Start the pump and remove the nozzle when it reaches the target.
 
 ### Questions and answers
 **Should I check tyre pressure when the tyres are hot?**
