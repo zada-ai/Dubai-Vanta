@@ -1443,7 +1443,7 @@ function vd_meta_snippet($text, int $max = 160): string {
     if ($sp !== false && $sp > $max * 0.6) $cut = mb_substr($cut, 0, $sp);
     return rtrim($cut, " ,.;:-") . '…';
 }
-function vd_page_html(string $title, string $desc, string $canonical, string $image = '', string $type = 'website'): string {
+function vd_page_html(string $title, string $desc, string $canonical, string $image = '', string $type = 'website', string $bodyHtml = ''): string {
     $html = (string)@file_get_contents(__DIR__ . '/index.html');
     if ($html === '') return '';
     $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -1459,7 +1459,11 @@ function vd_page_html(string $title, string $desc, string $canonical, string $im
         $img = preg_match('#^https?://#i', $image) ? $image : 'https://vantadubai.com/' . ltrim($image, '/');
         $og .= "\n    " . '<meta property="og:image" content="' . $e($img) . '" />';
     }
-    return preg_replace('#<link rel="canonical"[^>]*>#', $og, $html, 1);
+    $html = preg_replace('#<link rel="canonical"[^>]*>#', $og, $html, 1);
+    if ($bodyHtml !== '') {
+        $html = str_replace('<div id="root"></div>', '<div id="root">' . $bodyHtml . '</div>', $html);
+    }
+    return $html;
 }
 function vd_first_image($raw): string {
     $raw = trim((string)$raw);
@@ -1479,19 +1483,24 @@ function vd_send_page(int $status, string $html, string $method): void {
     exit;
 }
 
-// GET /blog/<slug or id> and /category/<id> (rewritten here by .htaccess): own head tags; unknown -> real 404
+// GET /blog/<slug or id> and /category/<id> (rewritten here by .htaccess): own head tags + SSR fallback content; unknown -> real 404
 if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/([^/]+)/?$#', $path, $bm)) {
     $ref = rawurldecode($bm[2]);
     $html = '';
     $status = 200;
+    $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     try {
         if ($bm[1] === 'blog') {
             $q = $pdo->prepare('SELECT id, slug, title, excerpt, content, image FROM blogs WHERE (slug = :s OR id = :id) AND (is_published = 1 OR is_published IS NULL) LIMIT 1');
             $q->execute([':s' => $ref, ':id' => $ref]);
             $b = $q->fetch();
             if ($b) {
+                $body = '<main><h1>' . $e($b['title']) . '</h1>'
+                    . '<p>' . $e($b['excerpt'] ?: '') . '</p>'
+                    . '<div>' . $e(strip_tags((string)$b['content'])) . '</div>'
+                    . '<p><a href="/blogs">All Blogs</a> | <a href="/shop">Shop All Products</a></p></main>';
                 $html = vd_page_html($b['title'] . ' | Vanta Dubai', vd_meta_snippet($b['excerpt'] ?: $b['content']),
-                    'https://vantadubai.com/blog/' . rawurlencode($b['slug'] ?: $b['id']), vd_first_image($b['image']), 'article');
+                    'https://vantadubai.com/blog/' . rawurlencode($b['slug'] ?: $b['id']), vd_first_image($b['image']), 'article', $body);
             } else {
                 $status = 404;
             }
@@ -1502,9 +1511,23 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
             if ($c) {
                 $page = max(1, (int)($_GET['page'] ?? 1));
                 $canon = 'https://vantadubai.com/category/' . rawurlencode($c['id']) . ($page > 1 ? '?page=' . $page : '');
+                $catDesc = $c['description'] ?: 'Shop ' . $c['name'] . ' at Vanta Dubai with delivery across the UAE and Cash on Delivery.';
+                $pStmt = $pdo->prepare('SELECT id, slug, name, price, discount_price FROM products WHERE LOWER(category) = LOWER(:cat) ORDER BY created_at DESC LIMIT 60');
+                $pStmt->execute([':cat' => $c['id']]);
+                $catProds = $pStmt->fetchAll();
+                $listHtml = '';
+                foreach ($catProds as $cp) {
+                    $pUrl = '/product/' . rawurlencode($cp['slug'] ?: $cp['id']);
+                    $pPrice = ($cp['discount_price'] !== null && (float)$cp['discount_price'] > 0) ? (float)$cp['discount_price'] : (float)$cp['price'];
+                    $listHtml .= '<li><a href="' . $e($pUrl) . '">' . $e($cp['name']) . '</a> — AED ' . number_format($pPrice, 2) . '</li>';
+                }
+                $body = '<main><h1>' . $e($c['name']) . '</h1>'
+                    . '<p>' . $e($catDesc) . '</p>'
+                    . ($listHtml !== '' ? '<ul>' . $listHtml . '</ul>' : '')
+                    . '<p><a href="/shop">Browse All Products</a></p></main>';
                 $html = vd_page_html($c['name'] . ($page > 1 ? ' - Page ' . $page : '') . ' | Shop Online in the UAE | Vanta Dubai',
-                    vd_meta_snippet($c['description'] ?: 'Shop ' . $c['name'] . ' at Vanta Dubai with delivery across the UAE and Cash on Delivery.'),
-                    $canon, vd_first_image($c['image']));
+                    vd_meta_snippet($catDesc),
+                    $canon, vd_first_image($c['image']), 'website', $body);
             } else {
                 $status = 404;
             }
@@ -1515,7 +1538,7 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
     vd_send_page($status, $html, $method);
 }
 
-// GET info pages (rewritten here by .htaccess): self canonical instead of the home page's
+// GET info pages (rewritten here by .htaccess): self canonical + SSR fallback content
 if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(shop|blogs|about|contact|faq|privacy|terms|shipping|returns)/?$#', $path, $im)) {
     $pages = [
         'shop'     => ['Shop All Products | Online Shopping in the UAE | Vanta Dubai', 'Browse all products at Vanta Dubai: electronics, beauty, home, kitchen, car accessories, toys and more, with delivery across the UAE and Cash on Delivery.'],
@@ -1531,7 +1554,22 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(shop|blogs|abou
     [$t, $d] = $pages[$im[1]];
     $canon = 'https://vantadubai.com/' . $im[1];
     if ($im[1] === 'shop') { $page = max(1, (int)($_GET['page'] ?? 1)); if ($page > 1) $canon .= '?page=' . $page; }
-    vd_send_page(200, vd_page_html($t, $d, $canon), $method);
+    $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $body = '<main><h1>' . $e($t) . '</h1><p>' . $e($d) . '</p>';
+    if ($im[1] === 'shop') {
+        try {
+            $cats = $pdo->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
+            if ($cats) {
+                $body .= '<ul>';
+                foreach ($cats as $cat) {
+                    $body .= '<li><a href="/category/' . $e(rawurlencode($cat['id'])) . '">' . $e($cat['name']) . '</a></li>';
+                }
+                $body .= '</ul>';
+            }
+        } catch (Throwable $ex) {}
+    }
+    $body .= '</main>';
+    vd_send_page(200, vd_page_html($t, $d, $canon, '', 'website', $body), $method);
 }
 
 // GET /product/<anything> (rewritten here by .htaccess; tasks D5 + Admin Access R04/R06, U07/U11):
@@ -1543,7 +1581,7 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
     $status = 404;
     $html = '';
     try {
-        $q = $pdo->prepare('SELECT id, slug, name, description, image FROM products WHERE slug = :s OR id = :id LIMIT 1');
+        $q = $pdo->prepare('SELECT id, slug, name, brand, category, price, discount_price, description, image FROM products WHERE slug = :s OR id = :id LIMIT 1');
         $q->execute([':s' => $ref, ':id' => $ref]);
         $row = $q->fetch();
         if (!$row) {
@@ -1553,7 +1591,7 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
                 $h->execute([':s' => $ref]);
                 $ownerId = $h->fetchColumn();
                 if ($ownerId !== false) {
-                    $p2 = $pdo->prepare('SELECT id, slug, name, description, image FROM products WHERE id = :id LIMIT 1');
+                    $p2 = $pdo->prepare('SELECT id, slug, name, brand, category, price, discount_price, description, image FROM products WHERE id = :id LIMIT 1');
                     $p2->execute([':id' => (string)$ownerId]);
                     $row = $p2->fetch();
                 }
@@ -1566,8 +1604,18 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
                 exit;
             }
             $status = 200;
+            $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $pPrice = ($row['discount_price'] !== null && (float)$row['discount_price'] > 0) ? (float)$row['discount_price'] : (float)$row['price'];
+            $pImg = vd_first_image($row['image']);
+            $pBody = '<main><h1>' . $e($row['name']) . '</h1>'
+                . (!empty($row['brand']) ? '<p>Brand: ' . $e($row['brand']) . '</p>' : '')
+                . '<p>Price: AED ' . number_format($pPrice, 2) . '</p>'
+                . ($pImg !== '' ? '<img src="' . $e($pImg) . '" alt="' . $e($row['name']) . '" />' : '')
+                . '<p>' . $e(strip_tags((string)($row['description'] ?: $row['name']))) . '</p>'
+                . (!empty($row['category']) ? '<p><a href="/category/' . $e(rawurlencode($row['category'])) . '">More in ' . $e($row['category']) . '</a></p>' : '')
+                . '</main>';
             $html = vd_page_html($row['name'] . ' | Vanta Dubai', vd_meta_snippet($row['description'] ?: $row['name']),
-                'https://vantadubai.com/product/' . rawurlencode($row['slug'] ?: $row['id']), vd_first_image($row['image']), 'product');
+                'https://vantadubai.com/product/' . rawurlencode($row['slug'] ?: $row['id']), $pImg, 'product', $pBody);
         }
     } catch (Throwable $e) {
         $status = 200; // database trouble: let the app try, never show a false 404
