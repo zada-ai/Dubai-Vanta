@@ -1612,7 +1612,7 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
     $status = 404;
     $html = '';
     try {
-        $q = $pdo->prepare('SELECT id, slug, name, brand, category, price, discount_price, description, image FROM products WHERE slug = :s OR id = :id LIMIT 1');
+        $q = $pdo->prepare('SELECT * FROM products WHERE slug = :s OR id = :id LIMIT 1');
         $q->execute([':s' => $ref, ':id' => $ref]);
         $row = $q->fetch();
         if (!$row) {
@@ -1622,7 +1622,7 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
                 $h->execute([':s' => $ref]);
                 $ownerId = $h->fetchColumn();
                 if ($ownerId !== false) {
-                    $p2 = $pdo->prepare('SELECT id, slug, name, brand, category, price, discount_price, description, image FROM products WHERE id = :id LIMIT 1');
+                    $p2 = $pdo->prepare('SELECT * FROM products WHERE id = :id LIMIT 1');
                     $p2->execute([':id' => (string)$ownerId]);
                     $row = $p2->fetch();
                 }
@@ -1636,8 +1636,53 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
             }
             $status = 200;
             $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $pImages = [];
+            if (!empty($row['image'])) {
+                $dec = json_decode($row['image'], true);
+                if (is_array($dec) && !empty($dec)) $pImages = $dec;
+                elseif (strpos($row['image'], '|') !== false) $pImages = array_filter(array_map('trim', explode('|', $row['image'])));
+                else $pImages = [trim($row['image'])];
+            }
+            $skuVal = !empty($row['sku']) ? $row['sku'] : 'VNT-GEN-' . substr((string)$row['id'], 0, 4);
+            $pImages = resolve_local_product_images($skuVal, $pImages);
+            $pImg = !empty($pImages) ? $pImages[0] : '';
             $pPrice = ($row['discount_price'] !== null && (float)$row['discount_price'] > 0) ? (float)$row['discount_price'] : (float)$row['price'];
-            $pImg = vd_first_image($row['image']);
+            $pColors = [];
+            if (!empty($row['colors'])) {
+                $decC = json_decode($row['colors'], true);
+                $pColors = is_array($decC) ? $decC : array_values(array_filter(array_map('trim', explode(',', $row['colors']))));
+            }
+            $pColorImages = new stdClass();
+            if (!empty($row['color_images'])) {
+                $decCi = json_decode($row['color_images'], true);
+                if (is_array($decCi) && !empty($decCi)) $pColorImages = $decCi;
+            }
+            $ssrProduct = [
+                'id' => (string)$row['id'],
+                'sku' => $skuVal,
+                'name' => $row['name'],
+                'brand' => $row['brand'],
+                'category' => $row['category'],
+                'price' => (float)$row['price'],
+                'discountPrice' => $row['discount_price'] !== null ? (float)$row['discount_price'] : null,
+                'stock' => (int)($row['stock'] ?? 10),
+                'colors' => $pColors,
+                'colorImages' => $pColorImages,
+                'images' => $pImages,
+                'image' => $pImg,
+                'altText' => $row['alt_text'] ?? $row['name'],
+                'description' => $row['description'] ?? '',
+                'isFeatured' => (bool)$row['is_featured'],
+                'isBestSeller' => (bool)$row['is_bestseller'],
+                'isNewArrival' => (bool)$row['is_new'],
+                'chargeDelivery' => !array_key_exists('charge_delivery', $row) || $row['charge_delivery'] === null ? true : (bool)$row['charge_delivery'],
+                'chargeTax' => array_key_exists('charge_tax', $row) && $row['charge_tax'] !== null ? (bool)$row['charge_tax'] : false,
+                'slug' => $row['slug'] ?? null,
+                'lite' => false
+            ];
+            $ssrScript = '<script id="ssr-product-data" type="application/json">'
+                . json_encode($ssrProduct, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                . '</script>';
             $pBody = '<main><h1>' . $e($row['name']) . '</h1>'
                 . (!empty($row['brand']) ? '<p>Brand: ' . $e($row['brand']) . '</p>' : '')
                 . '<p>Price: AED ' . number_format($pPrice, 2) . '</p>'
@@ -1647,6 +1692,9 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
                 . '</main>';
             $html = vd_page_html($row['name'] . ' | Vanta Dubai', vd_meta_snippet($row['description'] ?: $row['name']),
                 'https://vantadubai.com/product/' . rawurlencode($row['slug'] ?: $row['id']), $pImg, 'product', $pBody);
+            if ($html !== '') {
+                $html = str_replace('</head>', $ssrScript . "\n  </head>", $html);
+            }
         }
     } catch (Throwable $e) {
         $status = 200; // database trouble: let the app try, never show a false 404

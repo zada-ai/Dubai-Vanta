@@ -103,6 +103,24 @@ const metaSnippet = (text, max = 160) => {
   return cut.slice(0, cut.lastIndexOf(' ') > 80 ? cut.lastIndexOf(' ') : cut.length) + '…';
 };
 
+const readSsrProduct = (key) => {
+  if (typeof document === 'undefined' || !key) return null;
+  try {
+    const el = document.getElementById('ssr-product-data');
+    if (!el || !el.textContent) return null;
+    const p = JSON.parse(el.textContent);
+    if (!p) return null;
+    if (
+      (p.slug && p.slug.toLowerCase() === key) ||
+      String(p.id).toLowerCase() === key ||
+      (p.sku && p.sku.toLowerCase() === key)
+    ) {
+      return p;
+    }
+  } catch (_) {}
+  return null;
+};
+
 const ProductDetails = () => {
   const { id } = useParams();
   const { productsList } = useApp();
@@ -110,30 +128,49 @@ const ProductDetails = () => {
 
   // Find current product: readable slug (task D5), UUID or SKU
   const key = decodeURIComponent(String(id || '')).toLowerCase();
+  const ssrMatch = useMemo(() => readSsrProduct(key), [key]);
   const listed = products.find(
     (p) => (p.slug && p.slug.toLowerCase() === key) || String(p.id).toLowerCase() === key || (p.sku && p.sku.toLowerCase() === key)
   );
 
-  // The shop loads a light product list (no long descriptions, few images) for speed.
-  // On the product page, load this product's full details.
+  // Fetch directly by slug/id when not in SSR payload or when listed is lite/missing
   const [fullDetails, setFullDetails] = useState(null);
+  const [directStatus, setDirectStatus] = useState('idle'); // 'idle' | 'loading' | 'done'
+  const needsFetch = (!ssrMatch && !listed) || (listed && listed.lite && !ssrMatch);
   useEffect(() => {
-    if (!listed || !listed.lite) return undefined;
+    if (!key || !needsFetch) return undefined;
     let cancelled = false;
-    fetch(`/api/products/${encodeURIComponent(listed.slug || listed.id)}`)
+    setDirectStatus('loading');
+    const targetKey = listed ? (listed.slug || listed.id) : id;
+    fetch(`/api/products/${encodeURIComponent(targetKey)}`)
       .then((res) => res.json())
       .then((data) => {
-        if (!cancelled && data?.success && data.product) setFullDetails(data.product);
+        if (!cancelled) {
+          if (data?.success && data.product) setFullDetails(data.product);
+          setDirectStatus('done');
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setDirectStatus('done');
+      });
     return () => {
       cancelled = true;
     };
-  }, [listed?.id, listed?.lite]);
-  const product =
-    listed && fullDetails && String(fullDetails.id) === String(listed.id)
-      ? { ...listed, ...fullDetails, lite: false }
-      : listed;
+  }, [key, id, listed?.id, listed?.lite, needsFetch]);
+
+  const matchedFull =
+    fullDetails &&
+    ((fullDetails.slug && fullDetails.slug.toLowerCase() === key) ||
+      String(fullDetails.id).toLowerCase() === key ||
+      (fullDetails.sku && fullDetails.sku.toLowerCase() === key))
+      ? fullDetails
+      : null;
+
+  const product = ssrMatch
+    ? (listed ? { ...listed, ...ssrMatch, lite: false } : ssrMatch)
+    : (listed && matchedFull
+      ? { ...listed, ...matchedFull, lite: false }
+      : (listed || matchedFull));
 
   // Reached by ID or SKU but the product has a slug: show the slug URL (the server also 301s old ID links)
   if (product && product.slug && product.slug.toLowerCase() !== key) {
@@ -141,6 +178,14 @@ const ProductDetails = () => {
   }
 
   if (!product) {
+    if (needsFetch && directStatus !== 'done') {
+      return (
+        <div className="flex flex-col items-center justify-center py-24">
+          <div className="w-10 h-10 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-sm font-medium text-slate-500">Loading product details...</p>
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col items-center justify-center py-20">
         <h1 className="text-2xl font-bold mb-4">Product Not Found</h1>
