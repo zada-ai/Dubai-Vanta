@@ -136,7 +136,7 @@ Options -Indexes
   RewriteRule ^(shop|blogs|about|contact|faq|privacy|terms|shipping|returns)/?$ api.php [L]
 
   # 1. Direct access to storage & uploads
-  RewriteRule ^storage/category_gaming-banner\.webp$ storage/uploads/category-gaming-banner.webp [L]
+  RewriteRule ^storage/category[-_]gaming-banner\.webp$ storage/uploads/category-gaming-banner.webp [L]
   RewriteRule ^uploads/(.*)$ storage/uploads/$1 [L]
   RewriteRule ^storage/(.*)$ storage/$1 [L]
 
