@@ -1538,6 +1538,37 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
     vd_send_page($status, $html, $method);
 }
 
+// GET homepage (/): own head tags + SSR fallback content for crawlers
+if (($method === 'GET' || $method === 'HEAD') && ($path === '/' || $path === '')) {
+    $t = 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai';
+    $d = 'Shop electronics, fashion, home and lifestyle essentials at Vanta Dubai. Fast delivery across the UAE with Cash on Delivery.';
+    $canon = 'https://vantadubai.com/';
+    $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $body = '<main><h1>Online Shopping in Dubai | Vanta Dubai</h1><p>' . $e($d) . '</p>';
+    try {
+        $cats = $pdo->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
+        if ($cats) {
+            $body .= '<h2>Shop by Category</h2><ul>';
+            foreach ($cats as $cat) {
+                $body .= '<li><a href="/category/' . $e(rawurlencode($cat['id'])) . '">' . $e($cat['name']) . '</a></li>';
+            }
+            $body .= '</ul>';
+        }
+        $prods = $pdo->query('SELECT id, slug, name, price, discount_price FROM products ORDER BY is_featured DESC, created_at DESC LIMIT 24')->fetchAll();
+        if ($prods) {
+            $body .= '<h2>Featured Products</h2><ul>';
+            foreach ($prods as $cp) {
+                $pUrl = '/product/' . rawurlencode($cp['slug'] ?: $cp['id']);
+                $pPrice = ($cp['discount_price'] !== null && (float)$cp['discount_price'] > 0) ? (float)$cp['discount_price'] : (float)$cp['price'];
+                $body .= '<li><a href="' . $e($pUrl) . '">' . $e($cp['name']) . '</a> — AED ' . number_format($pPrice, 2) . '</li>';
+            }
+            $body .= '</ul>';
+        }
+    } catch (Throwable $ex) {}
+    $body .= '<nav><a href="/shop">Shop All</a> | <a href="/blogs">Blogs</a> | <a href="/about">About</a> | <a href="/contact">Contact</a> | <a href="/faq">FAQ</a></nav></main>';
+    vd_send_page(200, vd_page_html($t, $d, $canon, '', 'website', $body), $method);
+}
+
 // GET info pages (rewritten here by .htaccess): self canonical + SSR fallback content
 if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(shop|blogs|about|contact|faq|privacy|terms|shipping|returns)/?$#', $path, $im)) {
     $pages = [
