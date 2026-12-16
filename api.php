@@ -1505,6 +1505,11 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                 $status = 404;
             }
         } else {
+            if (strtolower($ref) === 'health-beauty') {
+                $qs = $_SERVER['QUERY_STRING'] ?? '';
+                header('Location: https://vantadubai.com/category/beauty' . ($qs !== '' ? '?' . $qs : ''), true, 301);
+                exit;
+            }
             ensure_category_seo_columns($pdo);
             $q = $pdo->prepare('SELECT id, name, description, image, seo_title, seo_description, intro FROM categories WHERE id = :id LIMIT 1');
             $q->execute([':id' => $ref]);
@@ -1614,6 +1619,11 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(shop|blogs|abou
 // - unknown                  -> the app page with a real 404 status
 if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/?$#', $path, $pm)) {
     $ref = rawurldecode($pm[1]);
+    if (strtolower($ref) === '2-in-1-mini-washing-machine-with-drying-basket-for-socks-and-underwear') {
+        $qs = $_SERVER['QUERY_STRING'] ?? '';
+        header('Location: https://vantadubai.com/product/2-in-1-mini-washing-machine' . ($qs !== '' ? '?' . $qs : ''), true, 301);
+        exit;
+    }
     $status = 404;
     $html = '';
     try {
