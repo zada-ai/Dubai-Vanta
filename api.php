@@ -1505,13 +1505,19 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                 $status = 404;
             }
         } else {
-            $q = $pdo->prepare('SELECT id, name, description, image FROM categories WHERE id = :id LIMIT 1');
+            ensure_category_seo_columns($pdo);
+            $q = $pdo->prepare('SELECT id, name, description, image, seo_title, seo_description, intro FROM categories WHERE id = :id LIMIT 1');
             $q->execute([':id' => $ref]);
             $c = $q->fetch();
             if ($c) {
                 $page = max(1, (int)($_GET['page'] ?? 1));
                 $canon = 'https://vantadubai.com/category/' . rawurlencode($c['id']) . ($page > 1 ? '?page=' . $page : '');
-                $catDesc = $c['description'] ?: 'Shop ' . $c['name'] . ' at Vanta Dubai with delivery across the UAE and Cash on Delivery.';
+                $catIntro = trim((string)($c['intro'] ?? ''));
+                $catDesc = trim((string)($c['seo_description'] ?? '')) ?: ($c['description'] ?: 'Shop ' . $c['name'] . ' at Vanta Dubai with delivery across the UAE and Cash on Delivery.');
+                $catTitle = trim((string)($c['seo_title'] ?? '')) ?: ($c['name'] . ($page > 1 ? ' - Page ' . $page : '') . ' | Shop Online in the UAE | Vanta Dubai');
+                if ($page > 1 && !empty($c['seo_title'])) {
+                    $catTitle .= ' - Page ' . $page;
+                }
                 $pStmt = $pdo->prepare('SELECT id, slug, name, price, discount_price FROM products WHERE LOWER(category) = LOWER(:cat) ORDER BY created_at DESC LIMIT 60');
                 $pStmt->execute([':cat' => $c['id']]);
                 $catProds = $pStmt->fetchAll();
@@ -1522,12 +1528,11 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                     $listHtml .= '<li><a href="' . $e($pUrl) . '">' . $e($cp['name']) . '</a> — AED ' . number_format($pPrice, 2) . '</li>';
                 }
                 $body = '<main><h1>' . $e($c['name']) . '</h1>'
-                    . '<p>' . $e($catDesc) . '</p>'
+                    . '<p>' . $e($c['description'] ?: $catDesc) . '</p>'
+                    . ($catIntro !== '' ? '<div>' . $e($catIntro) . '</div>' : '')
                     . ($listHtml !== '' ? '<ul>' . $listHtml . '</ul>' : '')
                     . '<p><a href="/shop">Browse All Products</a></p></main>';
-                $html = vd_page_html($c['name'] . ($page > 1 ? ' - Page ' . $page : '') . ' | Shop Online in the UAE | Vanta Dubai',
-                    vd_meta_snippet($catDesc),
-                    $canon, vd_first_image($c['image']), 'website', $body);
+                $html = vd_page_html($catTitle, vd_meta_snippet($catDesc), $canon, vd_first_image($c['image']), 'website', $body);
             } else {
                 $status = 404;
             }
@@ -2482,14 +2487,38 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/products/([
 }
 
 
+function ensure_category_seo_columns($pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $cols = $pdo->query("SHOW COLUMNS FROM categories")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('seo_title', $cols, true)) {
+            $pdo->exec("ALTER TABLE categories ADD COLUMN seo_title VARCHAR(255) NULL");
+        }
+        if (!in_array('seo_description', $cols, true)) {
+            $pdo->exec("ALTER TABLE categories ADD COLUMN seo_description TEXT NULL");
+        }
+        if (!in_array('intro', $cols, true)) {
+            $pdo->exec("ALTER TABLE categories ADD COLUMN intro TEXT NULL");
+        }
+    } catch (Throwable $e) {
+        // Ignore if columns already exist or alter restricted
+    }
+}
+
 // 3. GET /api/categories (With dynamic live product counts from products table)
 if ($method === 'GET' && preg_match('#^/api/categories/?$#', $path)) {
     header('Cache-Control: public, max-age=180, stale-while-revalidate=300');
     try {
+        ensure_category_seo_columns($pdo);
         $stmt = $pdo->query("
             SELECT c.id, c.name, c.icon, c.image,
                    COALESCE(p.cnt, 0) AS count,
-                   c.description
+                   c.description,
+                   c.seo_title AS seoTitle,
+                   c.seo_description AS seoDescription,
+                   c.intro
             FROM categories c
             LEFT JOIN (
                 SELECT LOWER(category) AS cat_id, COUNT(*) AS cnt
@@ -2525,17 +2554,24 @@ if ($method === 'POST' && preg_match('#^/api/categories/?$#', $path)) {
     $icon = $body['icon'] ?? 'RiShoppingBagLine';
     $image = $body['image'] ?? '';
     $description = $body['description'] ?? ($name . ' collection.');
+    $seoTitle = trim((string)($body['seoTitle'] ?? ''));
+    $seoDescription = trim((string)($body['seoDescription'] ?? ''));
+    $intro = trim((string)($body['intro'] ?? ''));
     $count = isset($body['count']) ? (int)$body['count'] : 0;
 
     try {
+        ensure_category_seo_columns($pdo);
         $stmt = $pdo->prepare("
-            INSERT INTO categories (id, name, icon, image, count, description)
-            VALUES (:id, :name, :icon, :image, :count, :description)
+            INSERT INTO categories (id, name, icon, image, count, description, seo_title, seo_description, intro)
+            VALUES (:id, :name, :icon, :image, :count, :description, :seo_title, :seo_description, :intro)
             ON DUPLICATE KEY UPDATE
                 name = VALUES(name),
                 icon = VALUES(icon),
                 image = VALUES(image),
-                description = VALUES(description)
+                description = VALUES(description),
+                seo_title = VALUES(seo_title),
+                seo_description = VALUES(seo_description),
+                intro = VALUES(intro)
         ");
         $stmt->execute([
             ':id' => $catId,
@@ -2543,7 +2579,10 @@ if ($method === 'POST' && preg_match('#^/api/categories/?$#', $path)) {
             ':icon' => $icon,
             ':image' => $image,
             ':count' => $count,
-            ':description' => $description
+            ':description' => $description,
+            ':seo_title' => $seoTitle !== '' ? $seoTitle : null,
+            ':seo_description' => $seoDescription !== '' ? $seoDescription : null,
+            ':intro' => $intro !== '' ? $intro : null
         ]);
         echo json_encode([
             'success' => true,
@@ -2553,7 +2592,10 @@ if ($method === 'POST' && preg_match('#^/api/categories/?$#', $path)) {
                 'icon' => $icon,
                 'image' => $image,
                 'count' => $count,
-                'description' => $description
+                'description' => $description,
+                'seoTitle' => $seoTitle !== '' ? $seoTitle : null,
+                'seoDescription' => $seoDescription !== '' ? $seoDescription : null,
+                'intro' => $intro !== '' ? $intro : null
             ]
         ]);
         exit;

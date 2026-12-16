@@ -50,7 +50,9 @@ const MainLayout = () => {
 
     // 1. Meta Title
     const activeTitle = category
-      ? `${category.name}${pageNumber > 1 ? ` - Page ${pageNumber}` : ''} | Shop Online in the UAE | Vanta Dubai`
+      ? (category.seoTitle
+        ? `${category.seoTitle}${pageNumber > 1 ? ` - Page ${pageNumber}` : ''}`
+        : `${category.name}${pageNumber > 1 ? ` - Page ${pageNumber}` : ''} | Shop Online in the UAE | Vanta Dubai`)
       : pageSeo?.metaTitle || (
       pageKey === 'home'
         ? seoSettings?.metaTitle || 'Vanta Dubai - Handcrafted Luxury & Modern Essentials | Dubai'
@@ -73,7 +75,7 @@ const MainLayout = () => {
     // 2. Meta Description
     const policyPage = ['/privacy', '/terms', '/shipping', '/returns'].includes(path) ? pageContent?.[path.slice(1)] : null;
     const activeDesc = category
-      ? category.description || `Shop ${category.name} at Vanta Dubai with delivery across the UAE and Cash on Delivery.`
+      ? category.seoDescription || category.description || `Shop ${category.name} at Vanta Dubai with delivery across the UAE and Cash on Delivery.`
       : policyPage?.bannerSubtitle
       ? policyPage.bannerSubtitle
       : path === '/blogs' && !pageSeo?.metaDescription

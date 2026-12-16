@@ -244,7 +244,10 @@ const Admin = () => {
     await updateCategory(editingCategory.id, {
       name: editingCategory.name,
       image: editingCategory.image,
-      description: editingCategory.description
+      description: editingCategory.description,
+      seoTitle: editingCategory.seoTitle || '',
+      seoDescription: editingCategory.seoDescription || '',
+      intro: editingCategory.intro || ''
     });
     setIsEditCategoryModalOpen(false);
     setEditingCategory(null);
@@ -442,7 +445,20 @@ const Admin = () => {
   };
 
   // Per-Page SEO & Global SEO State
-  const [activeSeoPage, setActiveSeoPage] = useState('home'); // 'home' | 'shop' | 'about' | 'contact' | 'faq' | 'global'
+  const [activeSeoPage, setActiveSeoPage] = useState('home'); // 'home' | 'shop' | 'about' | 'contact' | 'faq' | 'categories' | 'global'
+  const [categorySeoDrafts, setCategorySeoDrafts] = useState({});
+  useEffect(() => {
+    if (!Array.isArray(categories)) return;
+    const next = {};
+    categories.forEach((c) => {
+      next[c.id] = {
+        seoTitle: c.seoTitle || '',
+        seoDescription: c.seoDescription || '',
+        intro: c.intro || ''
+      };
+    });
+    setCategorySeoDrafts(next);
+  }, [categories]);
   const [pageSeoForm, setPageSeoForm] = useState({
     metaTitle: '',
     metaDescription: '',
@@ -493,7 +509,7 @@ const Admin = () => {
         schemaAddressCountry: seoSettings.schemaAddressCountry || 'AE',
         schemaCurrency: seoSettings.schemaCurrency || 'AED'
       });
-    } else {
+    } else if (activeSeoPage !== 'categories') {
       const pageData = seoSettings.pages?.[activeSeoPage] || {};
       setPageSeoForm({
         metaTitle: pageData.metaTitle || '',
@@ -3187,6 +3203,7 @@ const Admin = () => {
               { key: 'about', label: 'About Us (/about)', path: '/about' },
               { key: 'contact', label: 'Contact Us (/contact)', path: '/contact' },
               { key: 'faq', label: 'FAQ (/faq)', path: '/faq' },
+              { key: 'categories', label: 'Category Pages (/category/*)', path: 'Categories' },
               { key: 'global', label: '⚙️ Global, Robots & Sitemap', path: 'Technical SEO' }
             ].map((page) => (
               <button
@@ -3205,7 +3222,7 @@ const Admin = () => {
           </div>
 
           {/* PAGE-SPECIFIC SEO FORM & PREVIEWS */}
-          {activeSeoPage !== 'global' && (
+          {activeSeoPage !== 'global' && activeSeoPage !== 'categories' && (
             <div className="space-y-6">
               {/* Dual Previews: Google SERP + WhatsApp / Social Card */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -3466,6 +3483,118 @@ const Admin = () => {
           )}
 
           {/* GLOBAL TECHNICAL SEO, ROBOTS.TXT & SITEMAP.XML */}
+          {activeSeoPage === 'categories' && (
+            <div className="space-y-4">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xs">
+                <h4 className="text-base font-black text-slate-900 dark:text-white">
+                  Category Pages SEO Title, Meta Description & Intro Content
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Har category page (<code>/category/:id</code>) ke liye custom SEO Title, Meta Description aur On-Page Intro yahan save karein.
+                </p>
+              </div>
+
+              {(categories || []).map((cat) => {
+                const draft = categorySeoDrafts[cat.id] || { seoTitle: '', seoDescription: '', intro: '' };
+                const setDraftField = (field, val) => {
+                  setCategorySeoDrafts((prev) => ({
+                    ...prev,
+                    [cat.id]: { ...(prev[cat.id] || {}), [field]: val }
+                  }));
+                };
+                return (
+                  <div
+                    key={cat.id}
+                    className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xs space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                      <div>
+                        <h5 className="text-sm font-black text-slate-900 dark:text-white">
+                          {cat.name} <span className="text-xs font-mono font-normal text-slate-400">(/category/{cat.id})</span>
+                        </h5>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Tagline: {cat.description || '—'} • {cat.count || 0} products
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCategory(cat.id, {
+                            name: cat.name,
+                            image: cat.image || '',
+                            description: cat.description || '',
+                            seoTitle: draft.seoTitle || '',
+                            seoDescription: draft.seoDescription || '',
+                            intro: draft.intro || ''
+                          })
+                        }
+                        className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 text-white font-bold text-xs shadow-xs cursor-pointer"
+                      >
+                        <RiSaveLine className="w-3.5 h-3.5" /> Save {cat.name}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            SEO Title
+                          </label>
+                          <span className={`text-[11px] font-mono ${(draft.seoTitle || '').length > 60 ? 'text-amber-500' : 'text-slate-400'}`}>
+                            {(draft.seoTitle || '').length}/60
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          value={draft.seoTitle || ''}
+                          onChange={(e) => setDraftField('seoTitle', e.target.value)}
+                          placeholder={`${cat.name} | Shop Online in the UAE | Vanta Dubai`}
+                          className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Meta Description
+                          </label>
+                          <span className={`text-[11px] font-mono ${(draft.seoDescription || '').length > 160 ? 'text-amber-500' : 'text-slate-400'}`}>
+                            {(draft.seoDescription || '').length}/160
+                          </span>
+                        </div>
+                        <textarea
+                          rows="2"
+                          value={draft.seoDescription || ''}
+                          onChange={(e) => setDraftField('seoDescription', e.target.value)}
+                          placeholder={cat.description || `Shop ${cat.name} at Vanta Dubai with delivery across the UAE and Cash on Delivery.`}
+                          className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Category Page Intro (On-Page Content)
+                        </label>
+                        <span className="text-[11px] font-mono text-slate-400">
+                          {(draft.intro || '').trim() ? `${(draft.intro || '').trim().split(/\s+/).length} words` : '0 words'}
+                        </span>
+                      </div>
+                      <textarea
+                        rows="3"
+                        value={draft.intro || ''}
+                        onChange={(e) => setDraftField('intro', e.target.value)}
+                        placeholder={`Write 1-2 paragraphs introducing ${cat.name} for UAE shoppers...`}
+                        className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {activeSeoPage === 'global' && (
             <div className="space-y-6">
               <form onSubmit={handleSaveGlobalSeo} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-7 shadow-xs space-y-6">
@@ -4843,7 +4972,7 @@ const Admin = () => {
       {/* EDIT CATEGORY MODAL */}
       {isEditCategoryModalOpen && editingCategory && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-5 text-left">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 shadow-2xl space-y-5 text-left">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="text-lg font-black text-slate-900 dark:text-white">Edit Category</h3>
@@ -4920,12 +5049,51 @@ const Admin = () => {
 
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                  Description
+                  Short Tagline (Banner)
                 </label>
                 <textarea
                   rows="2"
                   value={editingCategory.description || ''}
                   onChange={(e) => setEditingCategory({ ...editingCategory, description: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  SEO Title (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={editingCategory.seoTitle || ''}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, seoTitle: e.target.value })}
+                  placeholder={`${editingCategory.name || 'Category'} | Shop Online in the UAE | Vanta Dubai`}
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Meta Description (Optional)
+                </label>
+                <textarea
+                  rows="2"
+                  value={editingCategory.seoDescription || ''}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, seoDescription: e.target.value })}
+                  placeholder="SEO meta description for Google search results..."
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Category Page Intro (On-Page Content)
+                </label>
+                <textarea
+                  rows="3"
+                  value={editingCategory.intro || ''}
+                  onChange={(e) => setEditingCategory({ ...editingCategory, intro: e.target.value })}
+                  placeholder="Detailed intro paragraph shown on the category page..."
                   className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
                 />
               </div>
@@ -6791,7 +6959,7 @@ const Admin = () => {
       {/* ADD CATEGORY MODAL */}
       {isCategoryModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-5 text-left">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 shadow-2xl space-y-5 text-left">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="text-lg font-black text-slate-900 dark:text-white">Add New Category</h3>

@@ -181,6 +181,13 @@ const Shop = () => {
         </div>
       </div>
 
+      {/* Category Intro (SEO / editorial copy added from Admin) */}
+      {activeCategory?.intro && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl p-4 sm:p-5 text-left text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+          {activeCategory.intro}
+        </div>
+      )}
+
       {/* Mobile & tablet category switcher (desktop uses the sidebar) */}
       <CategoryChips
         categories={categories}
