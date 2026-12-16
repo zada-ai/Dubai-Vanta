@@ -163,9 +163,15 @@ const Shop = () => {
 
       {/* Premium Shop Header Banner */}
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl h-24 sm:h-36 md:h-52 flex items-center bg-slate-900 text-white sm:mb-4">
-        <img 
-          src="https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&auto=format&fit=crop&q=80" 
-          alt="Premium store catalog collections" 
+        <img
+          src={
+            activeCategory?.image
+              ? (activeCategory.image.startsWith('/uploads/')
+                  ? activeCategory.image.replace('/uploads/', '/storage/uploads/')
+                  : activeCategory.image)
+              : 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=1200&auto=format&fit=crop&q=80'
+          }
+          alt={activeCategory ? `${activeCategory.name} collection` : 'Premium store catalog collections'}
           className="absolute inset-0 w-full h-full object-cover opacity-45"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/70 to-transparent" />
