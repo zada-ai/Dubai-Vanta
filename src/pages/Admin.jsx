@@ -708,7 +708,14 @@ const Admin = () => {
   // ==========================================
   // Super Admin & Super Manager: Blogs Management State & Handlers
   // ==========================================
-  const [blogsList, setBlogsList] = useState([]);
+  const [blogsList, setBlogsList] = useState(() => {
+    try {
+      const cached = localStorage.getItem('admin_blogs_cache');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isLoadingBlogs, setIsLoadingBlogs] = useState(false);
   const [blogModalOpen, setBlogModalOpen] = useState(false);
   const [editingBlog, setEditingBlog] = useState(null);
@@ -742,6 +749,7 @@ const Admin = () => {
       const data = await res.json();
       if (data.success && Array.isArray(data.blogs)) {
         setBlogsList(data.blogs);
+        try { localStorage.setItem('admin_blogs_cache', JSON.stringify(data.blogs)); } catch (_) {}
       }
     } catch (err) {
       triggerToast('Failed to load blogs: ' + err.message, 'error');
@@ -4621,7 +4629,7 @@ const Admin = () => {
                   <div className="relative aspect-video w-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                     {cat.image ? (
                       <img
-                        src={cat.image.startsWith('/uploads/') ? cat.image.replace('/uploads/', '/storage/') : cat.image}
+                        src={cat.image.startsWith('/uploads/') ? cat.image.replace('/uploads/', '/storage/uploads/') : cat.image}
                         alt={cat.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                       />
