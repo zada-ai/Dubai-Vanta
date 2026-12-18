@@ -141,6 +141,8 @@ Options -Indexes
 
   # 1. Direct access to storage & uploads
   RewriteRule ^storage/category[-_]gaming-banner\.webp$ storage/uploads/category-gaming-banner.webp [L]
+  # Older blog images were saved in /uploads/blogs/ itself: serve a real file there as it is
+  RewriteCond %{REQUEST_FILENAME} !-f
   RewriteRule ^uploads/(.*)$ storage/uploads/$1 [L]
   RewriteRule ^storage/(.*)$ storage/$1 [L]
 
