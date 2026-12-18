@@ -403,7 +403,9 @@ const ProductView = ({ id, product, products }) => {
       descTag.setAttribute('name', 'description');
       document.head.appendChild(descTag);
     }
-    descTag.setAttribute('content', product.description ? metaSnippet(product.description) : `${product.name} available at Vanta Dubai.`);
+    descTag.setAttribute('content', (product.metaDescription || '').trim()
+      ? metaSnippet(product.metaDescription)
+      : product.description ? metaSnippet(product.description) : `${product.name} available at Vanta Dubai.`);
 
     // Canonical + OG for this product (self-referencing, non-www)
     const productUrl = canonicalFor(seoSettings, `/product/${product.slug || product.id}`);
@@ -624,7 +626,7 @@ const ProductView = ({ id, product, products }) => {
                     <img
                       key={idx}
                       src={imgSrc}
-                      alt={product.name}
+                      alt={idx === 0 ? (product.altText || product.name) : `${product.altText || product.name} - image ${idx + 1}`}
                       referrerPolicy="no-referrer"
                       draggable={false}
                       className="w-full h-full object-cover object-center shrink-0 pointer-events-none"
@@ -677,7 +679,7 @@ const ProductView = ({ id, product, products }) => {
                       : 'border-transparent opacity-70 hover:opacity-100 hover:border-slate-300 dark:hover:border-slate-800'
                   }`}
                 >
-                  <img src={img} alt={product.name} className="w-full h-full object-cover" />
+                  <img src={img} alt={product.altText || product.name} className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>
@@ -939,6 +941,16 @@ const ProductView = ({ id, product, products }) => {
         <div className="text-left py-2 min-h-[160px]">
           {activeTab === 'description' && (
             <div className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed max-w-4xl space-y-3">
+              {String(product.keyFeatures || '').trim() && (
+                <>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Key features</h3>
+                  <ul className="list-disc pl-5 space-y-1">
+                    {String(product.keyFeatures).split(/\r?\n/).map((l) => l.replace(/^[-•*]\s+/, '').trim()).filter(Boolean).map((l, i) => (
+                      <li key={i}>{renderInlineBold(l)}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {renderDescription(product.description)}
             </div>
           )}

@@ -108,6 +108,17 @@ const BlogDetails = () => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
         const res = await fetch(`/api/blogs/${encodeURIComponent(id)}`, { credentials: 'include' });
+        if (res.status === 404) {
+          // Deleted or unpublished: never show an old cached copy of it
+          try {
+            const cached = JSON.parse(localStorage.getItem('cached_blogs') || '[]');
+            if (Array.isArray(cached)) {
+              localStorage.setItem('cached_blogs', JSON.stringify(cached.filter((b) => String(b.id) !== String(id) && String(b.slug) !== String(id))));
+            }
+          } catch (_) {}
+          if (isMounted) { setBlog(null); setError('Article not found'); setLoading(false); }
+          return;
+        }
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`);
         }
@@ -206,10 +217,11 @@ const BlogDetails = () => {
     const url = canonicalFor(seoSettings, `/blog/${blog.slug || blog.id}`);
     const origin = canonicalFor(seoSettings, '/').replace(/\/$/, '');
     const absolute = (u) => (!u ? undefined : /^https?:\/\//i.test(u) ? u : origin + (u.startsWith('/') ? u : '/' + u));
-    const description = plainText(blog.excerpt || '').slice(0, 300) || plainText(blog.content || '').slice(0, 160);
+    const description = plainText(blog.meta_description || '').slice(0, 300)
+      || plainText(blog.excerpt || '').slice(0, 300) || plainText(blog.content || '').slice(0, 160);
     const image = absolute(getBlogFirstImage(blog));
 
-    document.title = `${blog.title} | Vanta Dubai`;
+    document.title = (blog.seo_title || '').trim() || `${blog.title} | Vanta Dubai`;
     const setMeta = (attr, key, val) => {
       if (!val) return;
       let el = document.querySelector(`meta[${attr}="${key}"]`);
@@ -342,6 +354,36 @@ const BlogDetails = () => {
               </figcaption>
             )}
           </figure>
+        );
+      }
+
+      // Markdown table: | a | b | rows, second row | --- | --- |
+      const tableLines = trimmed.split('\n').map((l) => l.trim());
+      if (tableLines.length >= 2 && tableLines.every((l) => l.startsWith('|')) && /^\|?\s*:?-{2,}/.test(tableLines[1])) {
+        const cells = (l) => l.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+        const head = cells(tableLines[0]);
+        const rows = tableLines.slice(2).map(cells);
+        return (
+          <div key={idx} className="my-6 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-sm text-left text-slate-700 dark:text-slate-300">
+              <thead className="bg-slate-100 dark:bg-slate-800/70">
+                <tr>
+                  {head.map((h, i) => (
+                    <th key={i} className="px-4 py-2.5 font-bold text-slate-900 dark:text-white">{renderInline(h)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, ri) => (
+                  <tr key={ri} className="border-t border-slate-200 dark:border-slate-800">
+                    {head.map((_, ci) => (
+                      <td key={ci} className="px-4 py-2.5 align-top">{renderInline(r[ci] || '')}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         );
       }
 

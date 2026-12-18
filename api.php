@@ -22,6 +22,7 @@ try {
     curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
     curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $_SERVER['REQUEST_METHOD'] ?? 'GET');
     curl_setopt($ch, CURLOPT_TIMEOUT, 3); // Fast 3-second timeout
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, 300); // no Node server on the host: give up at once
 
     // Forward incoming HTTP headers (Authorization, Content-Type, etc.)
     $forwardHeaders = [];
@@ -193,17 +194,23 @@ function get_pdo_connection() {
     // 3. Local development fallback
     $candidates[] = ['host' => $dbHost ?: 'localhost', 'port' => $dbPort ?: 3306, 'name' => $dbName ?: 'aerostore_db', 'user' => $dbUser ?: 'root', 'pass' => $dbPass ?: ''];
 
-    foreach ($candidates as $c) {
-        if (empty($c['name']) || empty($c['user'])) continue;
-        try {
-            $dsn = "mysql:host={$c['host']};port={$c['port']};dbname={$c['name']};charset=utf8mb4";
-            $pdo = new PDO($dsn, $c['user'], $c['pass'], [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
-            ]);
-            return $pdo;
-        } catch (Throwable $e) {
-            $pdo_error = $e->getMessage();
+    // Fast crawls (Googlebot) briefly hit the host's MySQL connection limit; a short retry
+    // usually gets a free connection instead of failing the page.
+    for ($attempt = 0; $attempt < 3; $attempt++) {
+        if ($attempt > 0) usleep(300000 * $attempt);
+        foreach ($candidates as $c) {
+            if (empty($c['name']) || empty($c['user'])) continue;
+            try {
+                $dsn = "mysql:host={$c['host']};port={$c['port']};dbname={$c['name']};charset=utf8mb4";
+                $pdo = new PDO($dsn, $c['user'], $c['pass'], [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    PDO::ATTR_TIMEOUT => 5
+                ]);
+                return $pdo;
+            } catch (Throwable $e) {
+                $pdo_error = $e->getMessage();
+            }
         }
     }
     return null;
@@ -211,9 +218,19 @@ function get_pdo_connection() {
 
 $pdo = get_pdo_connection();
 if (!$pdo) {
-    http_response_code(502);
-    header('Content-Type: application/json');
+    // 503 + Retry-After tells crawlers "temporary, come back" (a 502 makes Google slow down
+    // crawling and can drop pages). HTML pages still get the app shell so visitors can retry.
     error_log('[api.php] DB connection failed: ' . ($pdo_error ?? 'unknown'));
+    http_response_code(503);
+    header('Retry-After: 30');
+    header('Cache-Control: no-store');
+    $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    if (strpos($reqPath, '/api/') !== 0 && is_readable(__DIR__ . '/index.html')) {
+        header('Content-Type: text/html; charset=utf-8');
+        readfile(__DIR__ . '/index.html');
+        exit;
+    }
+    header('Content-Type: application/json');
     echo json_encode([
         'success' => false,
         'message' => 'Backend database temporarily unavailable. Please retry in a few seconds.'
@@ -221,8 +238,23 @@ if (!$pdo) {
     exit;
 }
 
+// The one-time setup blocks below (tables, columns, seeds, data fixes) used to run on every
+// request: ~18 blocks of queries before a page could start. That kept each MySQL connection
+// busy for long and fast crawls hit the host's connection limit (502s). They now run only when
+// api.php, a seed file or the product image folder changes, and at least every 6 hours.
+$vdMigrateStamp = __DIR__ . '/storage/cache/migrations.stamp';
+$vdMigrateKey = (function () {
+    $parts = [(string)@filemtime(__FILE__), (string)floor(time() / 21600)];
+    foreach (array_merge(glob(__DIR__ . '/seed/*.php') ?: [], glob(__DIR__ . '/seed/*/*.php') ?: []) as $f) {
+        $parts[] = basename($f) . ':' . @filemtime($f);
+    }
+    $parts[] = (string)@filemtime(__DIR__ . '/storage/uploads/products');
+    return md5(implode('|', $parts));
+})();
+$vdMigrate = @file_get_contents($vdMigrateStamp) !== $vdMigrateKey;
+
 // Ensure reviews table exists in MySQL
-try {
+if ($vdMigrate) try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS reviews (
       id INT AUTO_INCREMENT PRIMARY KEY,
       product_id VARCHAR(36) NOT NULL,
@@ -265,7 +297,7 @@ try {
 }
 
 // Ensure blogs table exists in MySQL and clean up legacy mock blogs
-try {
+if ($vdMigrate) try {
     $pdo->exec("CREATE TABLE IF NOT EXISTS blogs (
       id VARCHAR(64) PRIMARY KEY,
       title VARCHAR(255) NOT NULL,
@@ -297,7 +329,7 @@ try {
 // Per-product checkout switches (same columns as the Node server): delivery on, tax off by default.
 // Plus a one-time switch (Dec 2026) turning tax off on every existing product; the marker in
 // settings stops it from undoing later admin choices.
-try {
+if ($vdMigrate) try {
     $done = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_tax_off_2026_12' LIMIT 1")->fetchColumn();
     if (!$done) {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN charge_delivery TINYINT(1) NOT NULL DEFAULT 1"); } catch (Throwable $e) {}
@@ -349,7 +381,7 @@ function build_status_email_html($orderId, $customerName, $items, $total, $statu
 }
 
 // One-time follow-up to the brand cleanup: "| AeroStore Dubai" became "| Vanta Dubai Dubai"
-try {
+if ($vdMigrate) try {
     $dupDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_brand_dupe_2026_12' LIMIT 1")->fetchColumn();
     if (!$dupDone) {
         $row = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'seo' LIMIT 1")->fetchColumn();
@@ -369,7 +401,7 @@ try {
 // One-time (task D10): homepage hero = the SEO team's three category sliders
 // ("3 Slider Content and Keywords", 2 Dec 2026). Runs only while the saved slides are the
 // template ones or an earlier generated set, so slides edited in the admin are never overwritten.
-try {
+if ($vdMigrate) try {
     $heroDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_hero_seo_2026_12' LIMIT 1")->fetchColumn();
     if (!$heroDone) {
         $current = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'heroSlides' LIMIT 1")->fetchColumn();
@@ -406,7 +438,7 @@ try {
 
 // One-time: the owner wants the hero to keep the brand colours (plum, berry, gold). If the
 // SEO sliders were already saved with per-product colours, switch only those colours back.
-try {
+if ($vdMigrate) try {
     $colorDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_hero_brand_colors_2026_12' LIMIT 1")->fetchColumn();
     if (!$colorDone) {
         $current = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'heroSlides' LIMIT 1")->fetchColumn();
@@ -435,7 +467,7 @@ try {
 // One-time: homepage and About page SEO + About page content from the SEO team's sheets
 // ("3 Slider Content and Keywords" and "About Page Content and SEO", 2 Dec 2026).
 // The previous values are copied to settings_backup first.
-try {
+if ($vdMigrate) try {
     $aboutDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_seo_home_about_2026_12' LIMIT 1")->fetchColumn();
     if (!$aboutDone) {
         $homeTitle = 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai';
@@ -486,7 +518,7 @@ try {
 }
 
 // One-time: ensure homepage SEO title is in the optimal 50-60 character window (55 chars)
-try {
+if ($vdMigrate) try {
     $titleLenDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_seo_title_len_2026_12' LIMIT 1")->fetchColumn();
     if (!$titleLenDone) {
         $seoRaw = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'seo' LIMIT 1")->fetchColumn();
@@ -516,7 +548,7 @@ try {
 
 // One-time: the features bar still promised "Free Shipping on all orders over AED 150",
 // but delivery is a flat AED 15 per item. Only the template wording is replaced.
-try {
+if ($vdMigrate) try {
     $featDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_features_delivery_2026_12' LIMIT 1")->fetchColumn();
     if (!$featDone) {
         $feat = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'features' LIMIT 1")->fetchColumn();
@@ -533,7 +565,7 @@ try {
 
 // One-time (task D11): the current logo was ~100 KB for a 32px-high image; use a small copy.
 // The original file is left in place.
-try {
+if ($vdMigrate) try {
     $logoDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_logo_small_2026_12' LIMIT 1")->fetchColumn();
     if (!$logoDone) {
         $logo = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'logoUrl' LIMIT 1")->fetchColumn();
@@ -592,7 +624,7 @@ function unique_product_slug($pdo, $name, $excludeId = null) {
 }
 
 // One-time: add the slug column and give every product a slug
-try {
+if ($vdMigrate) try {
     $slugsDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_product_slugs_2026_12' LIMIT 1")->fetchColumn();
     if (!$slugsDone) {
         try { $pdo->exec("ALTER TABLE products ADD COLUMN slug VARCHAR(191) NULL"); } catch (Throwable $e) {}
@@ -693,7 +725,7 @@ function media_row_out($r, $usage) {
 }
 
 // One-time (Admin Access sheet, Dec 2026): old-URL history, edit timestamps, Media Library + backfill
-try {
+if ($vdMigrate) try {
     $accessDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_admin_access_2026_12' LIMIT 1")->fetchColumn();
     if (!$accessDone) {
         // The image backfill can take a while on a big catalogue: finish it even if the visitor leaves
@@ -783,7 +815,7 @@ function local_product_images_field($raw, &$changed) {
     $changed = true;
     return implode('|', $parts);
 }
-try {
+if ($vdMigrate) try {
     $localDir = __DIR__ . '/storage/uploads/products';
     $localCount = is_dir($localDir) ? count(glob($localDir . '/*.webp') ?: []) : 0;
     $localDone = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'migration_local_images' LIMIT 1")->fetchColumn();
@@ -850,7 +882,7 @@ try {
 
 // Product images: alt text = the product title (Media Library). Only fills empty alt text.
 // Runs after the local images move; re-runs when that moves more files.
-try {
+if ($vdMigrate) try {
     $altKey = (string)$pdo->query("SELECT `value` FROM settings WHERE `key` = 'migration_local_images' LIMIT 1")->fetchColumn();
     $altDone = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'migration_product_alt' LIMIT 1")->fetchColumn();
     if ($altKey !== '' && (string)$altDone !== $altKey) {
@@ -871,7 +903,7 @@ try {
 
 // One-time (Dec 2026): indexes for the common lists (reviews per product, a customer's orders,
 // newest products / orders / media). Each one is skipped if it already exists.
-try {
+if ($vdMigrate) try {
     $idxDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_indexes_2026_12' LIMIT 1")->fetchColumn();
     if (!$idxDone) {
         @set_time_limit(300);
@@ -901,7 +933,7 @@ try {
 // [slug => ['h' => sha1 of the old description (whitespace collapsed), 'd' => new description]].
 // A product is updated only if its description is still the old one (admin edits are never
 // overwritten); the old text is kept in product_content_backup. Each batch file runs once.
-try {
+if ($vdMigrate) try {
     $descFiles = glob(__DIR__ . '/seed/product_descriptions/batch_*.php') ?: [];
     if ($descFiles) {
         $doneRaw = $pdo->query("SELECT `value` FROM settings WHERE `key` = 'migration_product_desc' LIMIT 1")->fetchColumn();
@@ -954,7 +986,7 @@ try {
 
 // One-time (Dec 2026): 12 buying-guide articles (seed/blogs_2026_12.php). An article whose slug
 // already exists is left alone, so admin edits are never overwritten.
-try {
+if ($vdMigrate) try {
     $blogSeedDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_blogs_seed_2026_12' LIMIT 1")->fetchColumn();
     $seedFile = __DIR__ . '/seed/blogs_2026_12.php';
     if (!$blogSeedDone && is_file($seedFile)) {
@@ -990,7 +1022,7 @@ try {
 // - hero links to /product/1 (does not exist) point to /shop until a real product is chosen
 // - the 16 demo products kept in settings are removed (the storefront reads the products table)
 // The original rows are copied to settings_backup first.
-try {
+if ($vdMigrate) try {
     $brandDone = $pdo->query("SELECT 1 FROM settings WHERE `key` = 'migration_brand_2026_12' LIMIT 1")->fetchColumn();
     if (!$brandDone) {
         $pdo->exec("CREATE TABLE IF NOT EXISTS settings_backup (
@@ -1029,6 +1061,11 @@ try {
     if ($pdo->inTransaction()) $pdo->rollBack();
     error_log('[api.php] brand cleanup notice: ' . $e->getMessage());
 }
+if ($vdMigrate) {
+    @mkdir(__DIR__ . '/storage/cache', 0755, true);
+    @file_put_contents($vdMigrateStamp, $vdMigrateKey, LOCK_EX);
+}
+
 
 // ---- JWT signing secrets ----
 // Taken from .env. If .env has none, a random secret is generated once and kept in the
@@ -1443,6 +1480,24 @@ function vd_meta_snippet($text, int $max = 160): string {
     if ($sp !== false && $sp > $max * 0.6) $cut = mb_substr($cut, 0, $sp);
     return rtrim($cut, " ,.;:-") . '…';
 }
+
+// Q&A pairs from a product description's "Questions"/"FAQ" section (bold question lines ending in
+// "?", answer lines below). Same rules as descriptionFaqs() in ProductDetails.jsx.
+function vd_description_faqs($text): array {
+    $faqs = [];
+    $inFaq = false;
+    $cur = -1;
+    foreach (explode("\n", str_replace("\r\n", "\n", (string)$text)) as $line) {
+        $line = trim($line);
+        if (preg_match('/^#{2,3}\s+/u', $line)) { $inFaq = (bool)preg_match('/question|faq/iu', $line); $cur = -1; continue; }
+        if (!$inFaq || $line === '') continue;
+        if (preg_match('/^\*\*(.+\?)\*\*$/u', $line, $m)) { $faqs[] = ['q' => trim($m[1]), 'a' => []]; $cur = count($faqs) - 1; }
+        elseif ($cur >= 0) $faqs[$cur]['a'][] = preg_replace('/\*\*([^*]+)\*\*/u', '$1', preg_replace('/^[-•*]\s+/u', '', $line));
+    }
+    $out = [];
+    foreach ($faqs as $f) if (!empty($f['a'])) $out[] = ['q' => $f['q'], 'a' => implode(' ', $f['a'])];
+    return $out;
+}
 function vd_page_html(string $title, string $desc, string $canonical, string $image = '', string $type = 'website', string $bodyHtml = ''): string {
     $html = (string)@file_get_contents(__DIR__ . '/index.html');
     if ($html === '') return '';
@@ -1463,7 +1518,28 @@ function vd_page_html(string $title, string $desc, string $canonical, string $im
     if ($bodyHtml !== '') {
         $html = str_replace('<div id="root"></div>', '<div id="root">' . $bodyHtml . '</div>', $html);
     }
-    return $html;
+    return vd_apply_favicon($html);
+}
+
+// Favicon chosen in Admin -> Logo & Branding (settings key faviconUrl); index.html has the default
+function vd_apply_favicon(string $html): string {
+    global $pdo;
+    static $fav = null;
+    if ($fav === null) {
+        $fav = '';
+        try {
+            $q = $pdo->prepare('SELECT `value` FROM settings WHERE `key` = :k LIMIT 1');
+            $q->execute([':k' => 'faviconUrl']);
+            $v = $q->fetchColumn();
+            if (is_string($v) && preg_match('#^/storage/[A-Za-z0-9._/-]+$#', $v)) $fav = $v;
+        } catch (Throwable $e) {}
+    }
+    if ($fav === '') return $html;
+    $type = preg_match('/\.svg$/i', $fav) ? 'image/svg+xml' : (preg_match('/\.png$/i', $fav) ? 'image/png' : (preg_match('/\.webp$/i', $fav) ? 'image/webp' : 'image/jpeg'));
+    $h = htmlspecialchars($fav, ENT_QUOTES, 'UTF-8');
+    $html = preg_replace('#<link rel="icon"[^>]*>#', '<link rel="icon" type="' . $type . '" href="' . $h . '" />', $html, 1);
+    $html = preg_replace('#<link rel="shortcut icon"[^>]*>#', '<link rel="shortcut icon" type="' . $type . '" href="' . $h . '" />', $html, 1);
+    return preg_replace('#<link rel="apple-touch-icon"[^>]*>#', '<link rel="apple-touch-icon" href="' . $h . '" />', $html, 1);
 }
 function vd_first_image($raw): string {
     $raw = trim((string)$raw);
@@ -1491,7 +1567,7 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
     $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     try {
         if ($bm[1] === 'blog') {
-            $q = $pdo->prepare('SELECT id, slug, title, excerpt, content, image FROM blogs WHERE (slug = :s OR id = :id) AND (is_published = 1 OR is_published IS NULL) LIMIT 1');
+            $q = $pdo->prepare('SELECT * FROM blogs WHERE (slug = :s OR id = :id) AND (is_published = 1 OR is_published IS NULL) LIMIT 1');
             $q->execute([':s' => $ref, ':id' => $ref]);
             $b = $q->fetch();
             if ($b) {
@@ -1499,7 +1575,9 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                     . '<p>' . $e($b['excerpt'] ?: '') . '</p>'
                     . '<div>' . $e(strip_tags((string)$b['content'])) . '</div>'
                     . '<p><a href="/blogs">All Blogs</a> | <a href="/shop">Shop All Products</a></p></main>';
-                $html = vd_page_html($b['title'] . ' | Vanta Dubai', vd_meta_snippet($b['excerpt'] ?: $b['content']),
+                $bTitle = trim((string)($b['seo_title'] ?? '')) ?: $b['title'] . ' | Vanta Dubai';
+                $bDesc = trim((string)($b['meta_description'] ?? '')) ?: ($b['excerpt'] ?: $b['content']);
+                $html = vd_page_html($bTitle, vd_meta_snippet($bDesc),
                     'https://vantadubai.com/blog/' . rawurlencode($b['slug'] ?: $b['id']), vd_first_image($b['image']), 'article', $body);
             } else {
                 $status = 404;
@@ -1687,6 +1765,9 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
                 'image' => $pImg,
                 'altText' => $row['alt_text'] ?? $row['name'],
                 'description' => $row['description'] ?? '',
+                'keyFeatures' => $row['key_features'] ?? '',
+                'specs' => $row['specs'] ?? '',
+                'metaDescription' => $row['meta_description'] ?? '',
                 'isFeatured' => (bool)$row['is_featured'],
                 'isBestSeller' => (bool)$row['is_bestseller'],
                 'isNewArrival' => (bool)$row['is_new'],
@@ -1701,14 +1782,70 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
             $pBody = '<main><h1>' . $e($row['name']) . '</h1>'
                 . (!empty($row['brand']) ? '<p>Brand: ' . $e($row['brand']) . '</p>' : '')
                 . '<p>Price: AED ' . number_format($pPrice, 2) . '</p>'
-                . ($pImg !== '' ? '<img src="' . $e($pImg) . '" alt="' . $e($row['name']) . '" />' : '')
+                . ($pImg !== '' ? '<img src="' . $e($pImg) . '" alt="' . $e(($row['alt_text'] ?? '') ?: $row['name']) . '" />' : '')
                 . '<p>' . $e(strip_tags((string)($row['description'] ?: $row['name']))) . '</p>'
                 . (!empty($row['category']) ? '<p><a href="/category/' . $e(rawurlencode($row['category'])) . '">More in ' . $e($row['category']) . '</a></p>' : '')
                 . '</main>';
-            $html = vd_page_html($row['name'] . ' | Vanta Dubai', vd_meta_snippet($row['description'] ?: $row['name']),
+            $metaSrc = trim((string)($row['meta_description'] ?? '')) ?: ($row['description'] ?: $row['name']);
+            $html = vd_page_html($row['name'] . ' | Vanta Dubai', vd_meta_snippet($metaSrc),
                 'https://vantadubai.com/product/' . rawurlencode($row['slug'] ?: $row['id']), $pImg, 'product', $pBody);
+            // Product + BreadcrumbList (+ FAQPage) JSON-LD in the HTML itself, so crawlers that do not
+            // run JavaScript see it too. Same graph and id as ProductDetails.jsx, which replaces it.
+            $pUrlAbs = 'https://vantadubai.com/product/' . rawurlencode($row['slug'] ?: $row['id']);
+            $absUrl = fn($u) => preg_match('#^https?://#i', (string)$u) ? (string)$u : 'https://vantadubai.com' . (strpos((string)$u, '/') === 0 ? '' : '/') . $u;
+            $catCrumb = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Shop', 'item' => 'https://vantadubai.com/shop'];
+            if (!empty($row['category'])) {
+                try {
+                    $cq = $pdo->prepare('SELECT id, name FROM categories WHERE id = :id LIMIT 1');
+                    $cq->execute([':id' => (string)$row['category']]);
+                    if ($cr = $cq->fetch()) {
+                        $catCrumb = ['@type' => 'ListItem', 'position' => 2, 'name' => $cr['name'], 'item' => 'https://vantadubai.com/category/' . rawurlencode($cr['id'])];
+                    }
+                } catch (Throwable $ce) {}
+            }
+            $pDesc = (string)($row['description'] ?? '');
+            $graph = [
+                [
+                    '@type' => 'Product',
+                    '@id' => $pUrlAbs . '#product',
+                    'name' => $row['name'],
+                    'url' => $pUrlAbs,
+                    'image' => array_values(array_map($absUrl, array_filter($pImages ?: [$pImg]))),
+                    'description' => $pDesc !== '' ? vd_meta_snippet($pDesc, 500) : $row['name'] . ' available at Vanta Dubai.',
+                    'sku' => $skuVal,
+                    'brand' => ['@type' => 'Brand', 'name' => !empty($row['brand']) ? $row['brand'] : 'Vanta Dubai'],
+                    'offers' => [
+                        '@type' => 'Offer',
+                        'url' => $pUrlAbs,
+                        'priceCurrency' => 'AED',
+                        'price' => number_format($pPrice, 2, '.', ''),
+                        'itemCondition' => 'https://schema.org/NewCondition',
+                        'availability' => (int)($row['stock'] ?? 10) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+                        'seller' => ['@type' => 'Organization', 'name' => 'Vanta Dubai']
+                    ]
+                ],
+                [
+                    '@type' => 'BreadcrumbList',
+                    'itemListElement' => [
+                        ['@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => 'https://vantadubai.com/'],
+                        $catCrumb,
+                        ['@type' => 'ListItem', 'position' => 3, 'name' => $row['name'], 'item' => $pUrlAbs]
+                    ]
+                ]
+            ];
+            $faqs = vd_description_faqs($pDesc);
+            if (!empty($faqs)) {
+                $graph[] = [
+                    '@type' => 'FAQPage',
+                    '@id' => $pUrlAbs . '#faq',
+                    'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f['q'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f['a']]], $faqs)
+                ];
+            }
+            $ldScript = '<script type="application/ld+json" id="product-schema-jsonld">'
+                . json_encode(['@context' => 'https://schema.org', '@graph' => $graph], JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                . '</script>';
             if ($html !== '') {
-                $html = str_replace('</head>', $ssrScript . "\n  </head>", $html);
+                $html = str_replace('</head>', $ssrScript . "\n  " . $ldScript . "\n  </head>", $html);
             }
         }
     } catch (Throwable $e) {
@@ -1931,6 +2068,9 @@ if ($method === 'GET' && preg_match('#^/api/products/?$#', $path)) {
                 'image' => $mainImg,
                 'altText' => $r['alt_text'] ?? $r['name'],
                 'description' => $r['description'] ?? '',
+                'keyFeatures' => $r['key_features'] ?? '',
+                'specs' => $r['specs'] ?? '',
+                'metaDescription' => $r['meta_description'] ?? '',
                 'rating' => $revSummary['rating'],
                 'reviewsCount' => $revSummary['reviewsCount'],
                 'rating' => $revSummary['rating'],
@@ -2169,6 +2309,9 @@ if ($method === 'GET' && preg_match('#^/api/products/([^/]+)$#', $path, $matches
                 'image' => !empty($images) ? $images[0] : '',
                 'altText' => $r['alt_text'] ?? $r['name'],
                 'description' => $r['description'] ?? '',
+                'keyFeatures' => $r['key_features'] ?? '',
+                'specs' => $r['specs'] ?? '',
+                'metaDescription' => $r['meta_description'] ?? '',
                 'rating' => $avgRating,
                 'reviewsCount' => $revCount,
                 'reviews' => $prodReviews,
@@ -2291,6 +2434,34 @@ if ($method === 'POST' && preg_match('#^/api/products/sync-images/?$#', $path)) 
 }
 
 // 2.5. POST /api/products (Create Product in PHP PDO)
+// Product SEO fields (Dec 2026): key features (one per line), specifications ("Label: value" per
+// line, stored as a JSON object for the Specifications tab) and an own meta description.
+function ensure_product_seo_columns($pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $cols = $pdo->query("SHOW COLUMNS FROM products")->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['key_features' => 'TEXT NULL', 'specs' => 'TEXT NULL', 'meta_description' => 'TEXT NULL'] as $c => $def) {
+            if (!in_array($c, $cols, true)) $pdo->exec("ALTER TABLE products ADD COLUMN $c $def");
+        }
+    } catch (Throwable $e) {
+        error_log('[api.php] product seo columns: ' . $e->getMessage());
+    }
+}
+
+function product_specs_value($specs) {
+    if (is_array($specs)) return empty($specs) ? '' : json_encode($specs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $out = [];
+    foreach (preg_split('/\r?\n/', (string)$specs) as $line) {
+        $line = trim(preg_replace('/^[-•*]\s+/u', '', trim($line)));
+        if ($line === '' || strpos($line, ':') === false) continue;
+        [$k, $v] = array_map('trim', explode(':', $line, 2));
+        if ($k !== '' && $v !== '') $out[$k] = $v;
+    }
+    return empty($out) ? '' : json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+}
+
 if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
     if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
     $body = json_decode($input, true) ?: [];
@@ -2332,6 +2503,15 @@ if ($method === 'POST' && preg_match('#^/api/products/?$#', $path)) {
             ':charge_tax' => (isset($body['chargeTax']) && $body['chargeTax'] === true) ? 1 : 0,
             ':slug' => ($newProductSlug = unique_product_slug($pdo, !empty($body['slug']) ? $body['slug'] : $body['name'], $id))
         ]);
+        if (isset($body['keyFeatures']) || isset($body['specs']) || isset($body['metaDescription'])) {
+            ensure_product_seo_columns($pdo);
+            $pdo->prepare('UPDATE products SET key_features = :k, specs = :sp, meta_description = :m WHERE id = :id')->execute([
+                ':k' => trim((string)($body['keyFeatures'] ?? '')),
+                ':sp' => product_specs_value($body['specs'] ?? ''),
+                ':m' => trim((string)($body['metaDescription'] ?? '')),
+                ':id' => $id
+            ]);
+        }
         foreach ($imagesArr as $u) { try { media_register($pdo, $u); } catch (Throwable $e) {} }
         @unlink(__DIR__ . '/storage/cache/sitemap.xml');
         echo json_encode(['success' => true, 'id' => $id, 'sku' => $sku, 'slug' => $newProductSlug]);
@@ -2456,9 +2636,11 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/products/([
             is_bestseller = COALESCE(:is_bestseller, is_bestseller),
             is_new = COALESCE(:is_new, is_new),
             charge_delivery = COALESCE(:charge_delivery, charge_delivery),
-            charge_tax = COALESCE(:charge_tax, charge_tax)
+            charge_tax = COALESCE(:charge_tax, charge_tax),
+            alt_text = COALESCE(:alt_text, alt_text)
             WHERE id = :id");
         $stmt->execute([
+            ':alt_text' => isset($body['altText']) ? mb_substr(trim((string)$body['altText']), 0, 255) : null,
             ':sku' => !empty($body['sku']) ? strtoupper(trim($body['sku'])) : null,
             ':name' => $body['name'] ?? null,
             ':brand' => $body['brand'] ?? null,
@@ -2477,6 +2659,16 @@ if (($method === 'PUT' || $method === 'PATCH') && preg_match('#^/api/products/([
             ':charge_tax' => isset($body['chargeTax']) ? ($body['chargeTax'] ? 1 : 0) : null,
             ':id' => $prodId
         ]);
+        // Key features, specifications and meta description (Dec 2026); sent as '' to clear
+        if (isset($body['keyFeatures']) || isset($body['specs']) || isset($body['metaDescription'])) {
+            ensure_product_seo_columns($pdo);
+            $sets = [];
+            $vals = [':id' => $prodId];
+            if (isset($body['keyFeatures'])) { $sets[] = 'key_features = :k'; $vals[':k'] = trim((string)$body['keyFeatures']); }
+            if (isset($body['specs'])) { $sets[] = 'specs = :sp'; $vals[':sp'] = product_specs_value($body['specs']); }
+            if (isset($body['metaDescription'])) { $sets[] = 'meta_description = :m'; $vals[':m'] = trim((string)$body['metaDescription']); }
+            $pdo->prepare('UPDATE products SET ' . implode(', ', $sets) . ' WHERE id = :id')->execute($vals);
+        }
         // Always move the edit time, even when the values are the same, so other open editors see it
         try { $pdo->prepare('UPDATE products SET updated_at = CURRENT_TIMESTAMP WHERE id = :id')->execute([':id' => $prodId]); } catch (Throwable $e) {}
         $pdo->commit();
@@ -2762,6 +2954,30 @@ if ($method === 'DELETE' && preg_match('#^/api/settings/logo/?$#', $path)) {
     }
 }
 
+// 4.3b. POST / DELETE /api/settings/favicon (admin: browser-tab and Google result icon)
+if ($method === 'POST' && preg_match('#^/api/settings/favicon/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    $favUrl = store_uploaded_image($_FILES['favicon'] ?? null, 'favicon');
+    $favUrl = shrink_image_file($favUrl, 192, 192) ?: $favUrl;
+    try {
+        save_settings($pdo, ['faviconUrl' => $favUrl]);
+        echo json_encode(['success' => true, 'faviconUrl' => $favUrl, 'message' => 'Favicon saved.']);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+if ($method === 'DELETE' && preg_match('#^/api/settings/favicon/?$#', $path)) {
+    if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
+    try {
+        $pdo->prepare('DELETE FROM settings WHERE `key` = :k')->execute([':k' => 'faviconUrl']);
+        echo json_encode(['success' => true, 'message' => 'Favicon reset to default.']);
+        exit;
+    } catch (Exception $e) {
+        server_error($e);
+    }
+}
+
 // 4.4. POST /api/settings/upload-image (admin: images for hero slides, features, promo, products...)
 if ($method === 'POST' && preg_match('#^/api/settings/upload-image/?$#', $path)) {
     if (!is_admin_user(current_user($pdo))) deny(403, 'You do not have permission to do this.');
@@ -2893,6 +3109,27 @@ if ($method === 'GET' && preg_match('#^/api/admin/product-urls/?$#', $path)) {
     exit;
 }
 
+// Blog SEO fields (Dec 2026): own meta title and meta description per article
+function ensure_blog_seo_columns($pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $cols = $pdo->query("SHOW COLUMNS FROM blogs")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('seo_title', $cols, true)) $pdo->exec("ALTER TABLE blogs ADD COLUMN seo_title VARCHAR(255) NULL");
+        if (!in_array('meta_description', $cols, true)) $pdo->exec("ALTER TABLE blogs ADD COLUMN meta_description TEXT NULL");
+    } catch (Throwable $e) {
+        error_log('[api.php] blog seo columns: ' . $e->getMessage());
+    }
+}
+
+// URL slug: lowercase letters, digits and single hyphens (hyphens typed by the editor are kept)
+function blog_clean_slug($text) {
+    $s = strtolower(trim((string)$text));
+    $s = preg_replace('/[^a-z0-9]+/', '-', $s);
+    return trim(preg_replace('/-{2,}/', '-', $s), '-');
+}
+
 // ==========================================
 // 4b. POST /api/upload (Image Upload for Blogs & Store)
 // ==========================================
@@ -2927,7 +3164,8 @@ if ($method === 'POST' && preg_match('#^/api/upload/?$#', $path)) {
         'image/avif' => 'avif'
     ][$mime] ?? 'jpg';
 
-    $uploadDir = __DIR__ . '/uploads/blogs';
+    // storage/uploads: the folder .htaccess serves /uploads/* and /storage/* from
+    $uploadDir = __DIR__ . '/storage/uploads/blogs';
     if (!is_dir($uploadDir)) {
         @mkdir($uploadDir, 0755, true);
     }
@@ -2936,7 +3174,7 @@ if ($method === 'POST' && preg_match('#^/api/upload/?$#', $path)) {
     if (!move_uploaded_file($file['tmp_name'], $targetPath)) {
         deny(500, 'Failed to save uploaded file on server.');
     }
-    $webUrl = '/uploads/blogs/' . $filename;
+    $webUrl = '/storage/uploads/blogs/' . $filename;
     try { media_register($pdo, $webUrl); } catch (Throwable $e) {}
     echo json_encode([
         'success' => true,
@@ -2976,7 +3214,8 @@ if ($method === 'GET' && preg_match('#^/api/blogs/?$#', $path)) {
         foreach ($blogs as &$b) {
             $b['is_published'] = (int)($b['is_published'] ?? 1);
         }
-        header('Cache-Control: public, max-age=60, s-maxage=300');
+        // The admin list (drafts, just-saved edits) must never come from a cache
+        header($includeDrafts || $wantAll ? 'Cache-Control: private, no-store' : 'Cache-Control: public, max-age=60, s-maxage=60');
         echo json_encode([
             'success' => true,
             'count' => count($blogs),
@@ -2999,6 +3238,7 @@ if ($method === 'GET' && preg_match('#^/api/blogs/([^/]+)$#', $path, $matches)) 
             echo json_encode(['success' => false, 'message' => 'Blog article not found']);
             exit;
         }
+        header('Cache-Control: no-cache');
         $blog['is_published'] = (int)($blog['is_published'] ?? 1);
         if (!$blog['is_published']) {
             $user = current_user($pdo);
@@ -3025,10 +3265,10 @@ if ($method === 'POST' && preg_match('#^/api/blogs/?$#', $path)) {
     if (!$title) {
         deny(400, 'Title is required for blog article');
     }
-    $slug = trim($body['slug'] ?? '');
+    ensure_blog_seo_columns($pdo);
+    $slug = blog_clean_slug($body['slug'] ?? '');
     if (!$slug) {
-        $slug = strtolower(preg_replace('/[^a-zA-Z0-9]+/', '-', $title));
-        $slug = trim($slug, '-');
+        $slug = blog_clean_slug($title);
         if (!$slug) $slug = 'article-' . time();
     }
     $chk = $pdo->prepare("SELECT id FROM blogs WHERE slug = :s LIMIT 1");
@@ -3047,9 +3287,11 @@ if ($method === 'POST' && preg_match('#^/api/blogs/?$#', $path)) {
     $is_published = isset($body['is_published']) ? (int)$body['is_published'] : 1;
 
     try {
-        $ins = $pdo->prepare("INSERT INTO blogs (id, title, slug, excerpt, content, image, category, author, tags, read_time, is_published, created_at, updated_at) 
-            VALUES (:id, :title, :slug, :excerpt, :content, :image, :category, :author, :tags, :read_time, :is_published, NOW(), NOW())");
+        $ins = $pdo->prepare("INSERT INTO blogs (id, title, slug, excerpt, content, image, category, author, tags, read_time, seo_title, meta_description, is_published, created_at, updated_at) 
+            VALUES (:id, :title, :slug, :excerpt, :content, :image, :category, :author, :tags, :read_time, :seo_title, :meta_description, :is_published, NOW(), NOW())");
         $ins->execute([
+            ':seo_title' => trim((string)($body['seo_title'] ?? '')),
+            ':meta_description' => trim((string)($body['meta_description'] ?? '')),
             ':id' => $id,
             ':title' => $title,
             ':slug' => $slug,
@@ -3094,7 +3336,16 @@ if ($method === 'PUT' && preg_match('#^/api/blogs/([^/]+)$#', $path, $matches)) 
         }
 
         $title = isset($body['title']) ? trim($body['title']) : $existing['title'];
-        $slug = isset($body['slug']) ? trim($body['slug']) : $existing['slug'];
+        ensure_blog_seo_columns($pdo);
+        $slug = isset($body['slug']) ? blog_clean_slug($body['slug']) : $existing['slug'];
+        if ($slug === '') $slug = $existing['slug'] ?: blog_clean_slug($title);
+        if ($slug !== $existing['slug']) {
+            $chk = $pdo->prepare('SELECT id FROM blogs WHERE slug = :s AND id <> :id LIMIT 1');
+            $chk->execute([':s' => $slug, ':id' => $id]);
+            if ($chk->fetch()) deny(409, 'Another article already uses the URL slug "' . $slug . '".');
+        }
+        $seoTitle = isset($body['seo_title']) ? trim((string)$body['seo_title']) : ($existing['seo_title'] ?? '');
+        $metaDesc = isset($body['meta_description']) ? trim((string)$body['meta_description']) : ($existing['meta_description'] ?? '');
         $excerpt = isset($body['excerpt']) ? $body['excerpt'] : $existing['excerpt'];
         $content = isset($body['content']) ? $body['content'] : $existing['content'];
         $image = isset($body['image']) ? $body['image'] : $existing['image'];
@@ -3104,8 +3355,10 @@ if ($method === 'PUT' && preg_match('#^/api/blogs/([^/]+)$#', $path, $matches)) 
         $read_time = isset($body['read_time']) ? $body['read_time'] : $existing['read_time'];
         $is_published = isset($body['is_published']) ? (int)$body['is_published'] : (int)$existing['is_published'];
 
-        $upd = $pdo->prepare("UPDATE blogs SET title = :title, slug = :slug, excerpt = :excerpt, content = :content, image = :image, category = :category, author = :author, tags = :tags, read_time = :read_time, is_published = :is_published, updated_at = NOW() WHERE id = :id");
+        $upd = $pdo->prepare("UPDATE blogs SET title = :title, slug = :slug, excerpt = :excerpt, content = :content, image = :image, category = :category, author = :author, tags = :tags, read_time = :read_time, seo_title = :seo_title, meta_description = :meta_description, is_published = :is_published, updated_at = NOW() WHERE id = :id");
         $upd->execute([
+            ':seo_title' => $seoTitle,
+            ':meta_description' => $metaDesc,
             ':title' => $title,
             ':slug' => $slug,
             ':excerpt' => $excerpt,

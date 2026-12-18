@@ -754,14 +754,65 @@ const Admin = () => {
     content: '',
     image: '',
     tags: '',
+    seo_title: '',
+    meta_description: '',
     is_published: 1
   };
   const [blogForm, setBlogForm] = useState(initialBlogForm);
 
+  // Favicon (Logo & Branding): stored on the server as settings.faviconUrl
+  const [faviconUrl, setFaviconUrl] = useState('');
+  const [isUploadingFavicon, setIsUploadingFavicon] = useState(false);
+  const faviconInputRef = useRef(null);
+  useEffect(() => {
+    fetch('/api/settings', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => { if (d && d.success && d.settings && typeof d.settings.faviconUrl === 'string') setFaviconUrl(d.settings.faviconUrl); })
+      .catch(() => {});
+  }, []);
+  const applyFaviconToPage = (url) => {
+    document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach((el) => {
+      el.setAttribute('href', url);
+      el.removeAttribute('type');
+    });
+  };
+  const handleFaviconFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingFavicon(true);
+    try {
+      const fd = new FormData();
+      fd.append('favicon', file);
+      const res = await authFetch('/api/settings/favicon', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.faviconUrl) throw new Error(data.message || `Server error (${res.status})`);
+      setFaviconUrl(data.faviconUrl);
+      applyFaviconToPage(data.faviconUrl);
+      triggerToast('Favicon saved! It is now live for all visitors.', 'success');
+    } catch (err) {
+      triggerToast('Favicon not saved: ' + err.message, 'error');
+    } finally {
+      setIsUploadingFavicon(false);
+      if (faviconInputRef.current) faviconInputRef.current.value = '';
+    }
+  };
+  const handleResetFavicon = async () => {
+    try {
+      const res = await authFetch('/api/settings/favicon', { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || `Server error (${res.status})`);
+      setFaviconUrl('');
+      applyFaviconToPage('/vanta-favicon.jpg');
+      triggerToast('Favicon reset to default.', 'info');
+    } catch (err) {
+      triggerToast('Favicon not reset: ' + err.message, 'error');
+    }
+  };
+
   const fetchBlogs = async () => {
     setIsLoadingBlogs(true);
     try {
-      const res = await (authFetch ? authFetch('/api/blogs?all=true') : fetch('/api/blogs?all=true'));
+      const res = await (authFetch ? authFetch(`/api/blogs?all=true&_=${Date.now()}`, { cache: 'no-store' }) : fetch(`/api/blogs?all=true&_=${Date.now()}`, { cache: 'no-store' }));
       const data = await res.json();
       if (data.success && Array.isArray(data.blogs)) {
         setBlogsList(data.blogs);
@@ -801,6 +852,8 @@ const Admin = () => {
       content: blog.content || '',
       image: blog.image || '',
       tags: blog.tags || '',
+      seo_title: blog.seo_title || '',
+      meta_description: blog.meta_description || '',
       is_published: blog.is_published ? 1 : 0
     });
     setBlogModalOpen(true);
@@ -958,6 +1011,11 @@ const Admin = () => {
       const data = await res.json();
       if (data.success) {
         triggerToast(`Article "${blogTitle}" deleted successfully!`, 'success');
+        setBlogsList((prev) => {
+          const next = prev.filter((b) => b.id !== blogId);
+          try { localStorage.setItem('admin_blogs_cache', JSON.stringify(next)); } catch (_) {}
+          return next;
+        });
         fetchBlogs();
       } else {
         triggerToast(data.message || 'Failed to delete article', 'error');
@@ -1140,6 +1198,16 @@ const Admin = () => {
     }
   };
 
+  // Specifications are stored as a JSON object; the editor shows them as "Label: value" lines
+  const specsToText = (specs) => {
+    let obj = specs;
+    if (typeof obj === 'string') {
+      try { obj = obj.trim() ? JSON.parse(obj) : null; } catch { return obj; }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return '';
+    return Object.entries(obj).map(([k, v]) => `${k}: ${v}`).join('\n');
+  };
+
   // New product form state
   const [addColorInput, setAddColorInput] = useState('#2563EB');
   const [editColorInput, setEditColorInput] = useState('#2563EB');
@@ -1157,6 +1225,10 @@ const Admin = () => {
     image: '',
     images: [],
     description: '',
+    keyFeatures: '',
+    specsText: '',
+    metaDescription: '',
+    altText: '',
     isFeatured: false,
     isBestSeller: false,
     isNewArrival: true
@@ -1297,6 +1369,11 @@ const Admin = () => {
       slug: prod.slug || '',
       savedSlug: prod.slug || '',
       savedImage: prod.image || prodImages[0] || '',
+      keyFeatures: prod.keyFeatures || '',
+      specsText: specsToText(prod.specs),
+      metaDescription: prod.metaDescription || '',
+      altText: prod.altText && prod.altText !== prod.name ? prod.altText : '',
+      seoLoaded: prod.keyFeatures !== undefined && !prod.lite,
       editStamp: null
     });
     setIsEditModalOpen(true);
@@ -1312,7 +1389,16 @@ const Admin = () => {
                 editStamp: fresh.updatedAt || null,
                 savedSlug: fresh.slug || prev.savedSlug,
                 slug: prev.slug === prev.savedSlug ? fresh.slug || prev.slug : prev.slug,
-                ...(prev.lite ? { description: fresh.description || '', lite: false } : {})
+                ...(prev.lite ? { description: fresh.description || '', lite: false } : {}),
+                ...(!prev.seoLoaded
+                  ? {
+                      keyFeatures: fresh.keyFeatures || '',
+                      specsText: specsToText(fresh.specs),
+                      metaDescription: fresh.metaDescription || '',
+                      altText: fresh.altText && fresh.altText !== fresh.name ? fresh.altText : '',
+                      seoLoaded: true
+                    }
+                  : {})
               }
             : prev
         );
@@ -1371,6 +1457,15 @@ const Admin = () => {
       chargeDelivery: editingProduct.chargeDelivery !== false,
       chargeTax: editingProduct.chargeTax === true,
       slug: wantedSlug && wantedSlug !== editingProduct.savedSlug ? wantedSlug : undefined,
+      // Only once loaded from the server, so a failed load never clears saved values
+      ...(editingProduct.seoLoaded
+        ? {
+            keyFeatures: editingProduct.keyFeatures || '',
+            specs: editingProduct.specsText || '',
+            metaDescription: editingProduct.metaDescription || '',
+            altText: (editingProduct.altText || '').trim() || editingProduct.name
+          }
+        : {}),
       expectedUpdatedAt: editingProduct.editStamp || undefined
     });
     if (!result || !result.success) return; // the reason is shown in a message; the form stays open
@@ -1543,7 +1638,11 @@ const Admin = () => {
       isNewArrival: !!newProd.isNewArrival,
       chargeDelivery: newProd.chargeDelivery !== false,
       chargeTax: newProd.chargeTax === true,
-      slug: slugifyTitle(newProd.slug || newProd.name) || undefined
+      slug: slugifyTitle(newProd.slug || newProd.name) || undefined,
+      keyFeatures: newProd.keyFeatures || '',
+      specs: newProd.specsText || '',
+      metaDescription: newProd.metaDescription || '',
+      altText: (newProd.altText || '').trim() || newProd.name
     });
 
     setLinkColorsAdd(false);
@@ -1561,6 +1660,10 @@ const Admin = () => {
       image: '',
       images: [],
       description: '',
+      keyFeatures: '',
+      specsText: '',
+      metaDescription: '',
+      altText: '',
       isFeatured: false,
       isBestSeller: false,
       isNewArrival: true,
@@ -1754,6 +1857,48 @@ const Admin = () => {
                 onClick={resetLogo}
                 className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
                 title="Reset to default Vanta Dubai logo"
+              >
+                <RiRefreshLine className="w-4 h-4" /> Reset to Default
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Favicon: browser tab + Google search result icon */}
+        <div className="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center shadow-sm">
+              <img src={faviconUrl || '/vanta-favicon.jpg'} alt="Favicon preview" className="w-8 h-8 object-contain rounded" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900 dark:text-white">Favicon</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">
+                Browser tab aur Google search result mein dikhne wala icon. Square image (kam az kam 48x48, behtar 192x192 ya 512x512) PNG, JPG, WEBP ya SVG upload karein.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <input
+              type="file"
+              ref={faviconInputRef}
+              onChange={handleFaviconFileChange}
+              accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp"
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={isUploadingFavicon}
+              onClick={() => faviconInputRef.current && faviconInputRef.current.click()}
+              className="flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 text-xs font-black transition shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              <RiUploadCloud2Line className="w-4 h-4" />
+              {isUploadingFavicon ? 'Uploading...' : 'Upload Favicon'}
+            </button>
+            {faviconUrl && (
+              <button
+                type="button"
+                onClick={handleResetFavicon}
+                className="flex items-center justify-center gap-1.5 px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition cursor-pointer"
               >
                 <RiRefreshLine className="w-4 h-4" /> Reset to Default
               </button>
@@ -5569,7 +5714,8 @@ const Admin = () => {
                   <input
                     type="text"
                     value={blogForm.slug}
-                    onChange={(e) => setBlogForm({ ...blogForm, slug: e.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') })}
+                    onChange={(e) => setBlogForm({ ...blogForm, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-{2,}/g, '-') })}
+                    onBlur={() => setBlogForm((prev) => ({ ...prev, slug: prev.slug.replace(/^-+|-+$/g, '') }))}
                     placeholder="the-art-of-pure-acoustics"
                     className="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
                   />
@@ -5668,6 +5814,36 @@ const Admin = () => {
                 />
               </div>
 
+              {/* SEO: meta title + meta description (Google result) */}
+              <div className="grid grid-cols-1 gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                    <span>SEO Meta Title (empty = article title + " | Vanta Dubai")</span>
+                    <span className={(blogForm.seo_title || '').length > 60 ? 'text-rose-500' : ''}>{(blogForm.seo_title || '').length}/60</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={blogForm.seo_title}
+                    onChange={(e) => setBlogForm({ ...blogForm, seo_title: e.target.value })}
+                    placeholder="e.g. Best Air Fryer in Dubai 2026: Buying Guide | Vanta Dubai"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                    <span>SEO Meta Description (empty = excerpt)</span>
+                    <span className={(blogForm.meta_description || '').length > 160 ? 'text-rose-500' : ''}>{(blogForm.meta_description || '').length}/160</span>
+                  </label>
+                  <textarea
+                    rows="2"
+                    value={blogForm.meta_description}
+                    onChange={(e) => setBlogForm({ ...blogForm, meta_description: e.target.value })}
+                    placeholder="One or two sentences shown under the title in Google results."
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+
               {/* Full Content */}
               <div>
                 {(() => {
@@ -5690,7 +5866,7 @@ const Admin = () => {
                             {wordsCount} / 5000 words
                           </span>
                         </div>
-                        <span className="text-[10px] text-slate-400 font-mono">Use ### for headings, - for bullets, ![alt](url) for images</span>
+                        <span className="text-[10px] text-slate-400 font-mono">Use ## / ### for headings, - for bullets, | a | b | tables, ![alt](url) for images</span>
                       </div>
                       <textarea
                         rows="9"
@@ -6376,6 +6552,60 @@ const Admin = () => {
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                    <span>Key Features (one per line)</span>
+                  </label>
+                  <textarea
+                    rows="4"
+                    value={newProd.keyFeatures || ''}
+                    onChange={(e) => setNewProd({ ...newProd, keyFeatures: e.target.value })}
+                    placeholder={'Rechargeable 1200 mAh battery\nFoldable, fits in a bag'}
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                    <span>Specifications (Label: value per line)</span>
+                  </label>
+                  <textarea
+                    rows="4"
+                    value={newProd.specsText || ''}
+                    onChange={(e) => setNewProd({ ...newProd, specsText: e.target.value })}
+                    placeholder={'Battery: 1200 mAh\nWeight: 250 g\nIn the box: fan, USB cable'}
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                  <span>SEO Meta Description (empty = start of the description)</span>
+                  <span className={(newProd.metaDescription || '').length > 160 ? 'text-rose-500' : ''}>{(newProd.metaDescription || '').length}/160</span>
+                </label>
+                <textarea
+                  rows="2"
+                  value={newProd.metaDescription || ''}
+                  onChange={(e) => setNewProd({ ...newProd, metaDescription: e.target.value })}
+                  placeholder="One or two sentences shown under the title in Google results."
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                  <span>Image Alt Text (empty = product title)</span>
+                </label>
+                <input
+                  type="text"
+                  value={newProd.altText || ''}
+                  onChange={(e) => setNewProd({ ...newProd, altText: e.target.value })}
+                  placeholder="e.g. Black portable neck fan with LED display"
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
@@ -6929,6 +7159,60 @@ const Admin = () => {
                   value={editingProduct.description || ''}
                   onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
                   placeholder="Describe key features, specs, and materials..."
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                    <span>Key Features (one per line)</span>
+                  </label>
+                  <textarea
+                    rows="4"
+                    value={editingProduct.keyFeatures || ''}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, keyFeatures: e.target.value })}
+                    placeholder={'Rechargeable 1200 mAh battery\nFoldable, fits in a bag'}
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                    <span>Specifications (Label: value per line)</span>
+                  </label>
+                  <textarea
+                    rows="4"
+                    value={editingProduct.specsText || ''}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, specsText: e.target.value })}
+                    placeholder={'Battery: 1200 mAh\nWeight: 250 g\nIn the box: fan, USB cable'}
+                    className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                  <span>SEO Meta Description (empty = start of the description)</span>
+                  <span className={(editingProduct.metaDescription || '').length > 160 ? 'text-rose-500' : ''}>{(editingProduct.metaDescription || '').length}/160</span>
+                </label>
+                <textarea
+                  rows="2"
+                  value={editingProduct.metaDescription || ''}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, metaDescription: e.target.value })}
+                  placeholder="One or two sentences shown under the title in Google results."
+                  className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex justify-between mb-1">
+                  <span>Image Alt Text (empty = product title)</span>
+                </label>
+                <input
+                  type="text"
+                  value={editingProduct.altText || ''}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, altText: e.target.value })}
+                  placeholder="e.g. Black portable neck fan with LED display"
                   className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
                 />
               </div>

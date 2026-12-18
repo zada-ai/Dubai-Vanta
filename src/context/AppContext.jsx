@@ -823,6 +823,13 @@ export const AppProvider = ({ children }) => {
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.settings) {
+          // Favicon chosen in Admin -> Logo & Branding (the server also puts it in the page head)
+          if (typeof data.settings.faviconUrl === 'string' && data.settings.faviconUrl) {
+            document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach((el) => {
+              el.setAttribute('href', data.settings.faviconUrl);
+              el.removeAttribute('type');
+            });
+          }
           if (data.settings.logoUrl) {
             setStoreLogo(data.settings.logoUrl);
             localStorage.setItem('storeLogo', data.settings.logoUrl);
