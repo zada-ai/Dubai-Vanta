@@ -11,9 +11,21 @@ import EmptyState from '../components/EmptyState';
 import Breadcrumb from '../components/Breadcrumb';
 import { RiSearchLine, RiFilterLine } from 'react-icons/ri';
 
+const readSsrCategoryProducts = () => {
+  try {
+    const el = document.getElementById('ssr-category-products');
+    if (!el || !el.textContent) return [];
+    const parsed = JSON.parse(el.textContent);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+};
+
 const Shop = () => {
-  const { productsList, categories: appCategories } = useApp();
-  const products = productsList || [];
+  const { productsList, productsLoaded, categories: appCategories } = useApp();
+  const ssrProducts = useMemo(() => readSsrCategoryProducts(), []);
+  const products = (productsList && productsList.length > 0) ? productsList : ssrProducts;
   const rawCategories = (appCategories && appCategories.length > 0) ? appCategories : initialCategories;
   const categories = useMemo(() => {
     return rawCategories.filter(c => c && !['groceries', 'sneakers', 'gaming-vr'].includes(c.id) && (c.count === undefined || Number(c.count) > 0));
@@ -248,6 +260,11 @@ const Shop = () => {
                 getHref={pageHref}
               />
             </>
+          ) : !productsLoaded && products.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/80 rounded-3xl p-12 flex flex-col items-center justify-center">
+              <div className="w-10 h-10 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mb-4" />
+              <p className="text-sm font-medium text-slate-500">Loading products...</p>
+            </div>
           ) : (
             <div className="bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/80 rounded-3xl p-8">
               <EmptyState

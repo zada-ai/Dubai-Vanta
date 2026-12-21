@@ -1579,6 +1579,27 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                 $bDesc = trim((string)($b['meta_description'] ?? '')) ?: ($b['excerpt'] ?: $b['content']);
                 $html = vd_page_html($bTitle, vd_meta_snippet($bDesc),
                     'https://vantadubai.com/blog/' . rawurlencode($b['slug'] ?: $b['id']), vd_first_image($b['image']), 'article', $body);
+                $ssrBlog = [
+                    'id' => (string)$b['id'],
+                    'title' => (string)$b['title'],
+                    'slug' => (string)($b['slug'] ?? ''),
+                    'excerpt' => (string)($b['excerpt'] ?? ''),
+                    'content' => (string)($b['content'] ?? ''),
+                    'image' => (string)($b['image'] ?? ''),
+                    'category' => (string)($b['category'] ?? 'Lifestyle'),
+                    'author' => (string)($b['author'] ?? 'Vanta Dubai Editorial'),
+                    'tags' => (string)($b['tags'] ?? ''),
+                    'read_time' => (string)($b['read_time'] ?? '5 min read'),
+                    'seo_title' => (string)($b['seo_title'] ?? ''),
+                    'meta_description' => (string)($b['meta_description'] ?? ''),
+                    'is_published' => (int)($b['is_published'] ?? 1),
+                    'created_at' => (string)($b['created_at'] ?? ''),
+                    'updated_at' => (string)($b['updated_at'] ?? '')
+                ];
+                $ssrBlogScript = '<script id="ssr-blog-data" type="application/json">'
+                    . json_encode($ssrBlog, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                    . '</script>';
+                $html = str_replace('</head>', $ssrBlogScript . "\n  </head>", $html);
             } else {
                 $status = 404;
             }
@@ -1601,14 +1622,42 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                 if ($page > 1 && !empty($c['seo_title'])) {
                     $catTitle .= ' - Page ' . $page;
                 }
-                $pStmt = $pdo->prepare('SELECT id, slug, name, price, discount_price FROM products WHERE LOWER(category) = LOWER(:cat) ORDER BY created_at DESC LIMIT 60');
+                $pStmt = $pdo->prepare('SELECT id, sku, slug, name, brand, category, price, discount_price, stock, image, is_featured, is_best_seller, is_new_arrival FROM products WHERE LOWER(category) = LOWER(:cat) ORDER BY created_at DESC LIMIT 60');
                 $pStmt->execute([':cat' => $c['id']]);
                 $catProds = $pStmt->fetchAll();
                 $listHtml = '';
+                $ssrCatProds = [];
                 foreach ($catProds as $cp) {
                     $pUrl = '/product/' . rawurlencode($cp['slug'] ?: $cp['id']);
                     $pPrice = ($cp['discount_price'] !== null && (float)$cp['discount_price'] > 0) ? (float)$cp['discount_price'] : (float)$cp['price'];
                     $listHtml .= '<li><a href="' . $e($pUrl) . '">' . $e($cp['name']) . '</a> — AED ' . number_format($pPrice, 2) . '</li>';
+                    if (count($ssrCatProds) < 24) {
+                        $cpImages = [];
+                        if (!empty($cp['image'])) {
+                            $dec = json_decode($cp['image'], true);
+                            if (is_array($dec) && !empty($dec)) $cpImages = $dec;
+                            elseif (strpos($cp['image'], '|') !== false) $cpImages = array_filter(array_map('trim', explode('|', $cp['image'])));
+                            else $cpImages = [trim($cp['image'])];
+                        }
+                        $cpSku = !empty($cp['sku']) ? $cp['sku'] : 'VNT-GEN-' . substr((string)$cp['id'], 0, 4);
+                        $cpImages = resolve_local_product_images($cpSku, $cpImages);
+                        $ssrCatProds[] = [
+                            'id' => (string)$cp['id'],
+                            'sku' => $cpSku,
+                            'slug' => (string)($cp['slug'] ?? ''),
+                            'name' => (string)$cp['name'],
+                            'brand' => (string)($cp['brand'] ?? 'Vanta Dubai'),
+                            'category' => (string)$cp['category'],
+                            'price' => (float)$cp['price'],
+                            'discountPrice' => ($cp['discount_price'] !== null && (float)$cp['discount_price'] > 0) ? (float)$cp['discount_price'] : null,
+                            'stock' => (int)($cp['stock'] ?? 0),
+                            'image' => !empty($cpImages) ? $cpImages[0] : '',
+                            'images' => $cpImages,
+                            'isFeatured' => !empty($cp['is_featured']),
+                            'isBestSeller' => !empty($cp['is_best_seller']),
+                            'isNewArrival' => !empty($cp['is_new_arrival'])
+                        ];
+                    }
                 }
                 $body = '<main><h1>' . $e($c['name']) . '</h1>'
                     . '<p>' . $e($c['description'] ?: $catDesc) . '</p>'
@@ -1616,6 +1665,12 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                     . ($listHtml !== '' ? '<ul>' . $listHtml . '</ul>' : '')
                     . '<p><a href="/shop">Browse All Products</a></p></main>';
                 $html = vd_page_html($catTitle, vd_meta_snippet($catDesc), $canon, vd_first_image($c['image']), 'website', $body);
+                if (!empty($ssrCatProds)) {
+                    $ssrCatScript = '<script id="ssr-category-products" type="application/json">'
+                        . json_encode($ssrCatProds, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                        . '</script>';
+                    $html = str_replace('</head>', $ssrCatScript . "\n  </head>", $html);
+                }
             } else {
                 $status = 404;
             }
@@ -1700,6 +1755,11 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product/([^/]+)/
     if (strtolower($ref) === '2-in-1-mini-washing-machine-with-drying-basket-for-socks-and-underwear') {
         $qs = $_SERVER['QUERY_STRING'] ?? '';
         header('Location: https://vantadubai.com/product/2-in-1-mini-washing-machine' . ($qs !== '' ? '?' . $qs : ''), true, 301);
+        exit;
+    }
+    if (strtolower($ref) === 'magnetic-mobile-stand') {
+        $qs = $_SERVER['QUERY_STRING'] ?? '';
+        header('Location: https://vantadubai.com/product/magnetic-suction-car-phone-mount' . ($qs !== '' ? '?' . $qs : ''), true, 301);
         exit;
     }
     $status = 404;

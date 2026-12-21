@@ -262,6 +262,16 @@ export const AppProvider = ({ children }) => {
     });
   });
 
+  const [productsLoaded, setProductsLoaded] = useState(() => {
+    try {
+      const saved = localStorage.getItem('products');
+      const parsed = saved ? JSON.parse(saved) : null;
+      return Array.isArray(parsed) && parsed.length > 0;
+    } catch (_) {
+      return false;
+    }
+  });
+
   // Categories state (Dynamic Store Categories)
   const [categories, setCategories] = useState(() => {
     const saved = localStorage.getItem('categories');
@@ -946,7 +956,8 @@ export const AppProvider = ({ children }) => {
           });
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setProductsLoaded(true));
   }, []);
 
   const uploadCategoryImage = async (file) => {
@@ -2340,6 +2351,7 @@ export const AppProvider = ({ children }) => {
         darkMode,
         setDarkMode,
         productsList,
+        productsLoaded,
         categories,
         addCategory,
         updateCategory,

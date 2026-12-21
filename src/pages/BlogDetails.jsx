@@ -76,13 +76,31 @@ const extractFaqs = (content) => {
   return faqs.filter((f) => f.q && f.a.length > 0).map((f) => ({ q: f.q, a: f.a.join(' ') }));
 };
 
+const readSsrBlog = (routeId) => {
+  try {
+    const el = document.getElementById('ssr-blog-data');
+    if (!el || !el.textContent) return null;
+    const data = JSON.parse(el.textContent);
+    if (!data || !data.id) return null;
+    const key = String(routeId || '').toLowerCase();
+    if (
+      String(data.id).toLowerCase() === key ||
+      (data.slug && String(data.slug).toLowerCase() === key)
+    ) {
+      return data;
+    }
+  } catch (_) {}
+  return null;
+};
+
 const BlogDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { triggerToast, seoSettings } = useApp();
 
   const [blog, setBlog] = useState(() => {
-    // Immediate fallback search
+    const ssr = readSsrBlog(id);
+    if (ssr && !isMockBlog(ssr)) return ssr;
     try {
       const cached = localStorage.getItem('cached_blogs');
       if (cached) {
@@ -96,7 +114,7 @@ const BlogDetails = () => {
     return null;
   });
   const [relatedBlogs, setRelatedBlogs] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => !blog);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
 
