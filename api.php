@@ -1622,7 +1622,7 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                 if ($page > 1 && !empty($c['seo_title'])) {
                     $catTitle .= ' - Page ' . $page;
                 }
-                $pStmt = $pdo->prepare('SELECT id, sku, slug, name, brand, category, price, discount_price, stock, image, is_featured, is_best_seller, is_new_arrival FROM products WHERE LOWER(category) = LOWER(:cat) ORDER BY created_at DESC LIMIT 60');
+                $pStmt = $pdo->prepare('SELECT id, sku, slug, name, brand, category, price, discount_price, stock, image, is_featured, is_bestseller, is_new FROM products WHERE LOWER(category) = LOWER(:cat) ORDER BY created_at DESC LIMIT 60');
                 $pStmt->execute([':cat' => $c['id']]);
                 $catProds = $pStmt->fetchAll();
                 $listHtml = '';
@@ -1654,8 +1654,8 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                             'image' => !empty($cpImages) ? $cpImages[0] : '',
                             'images' => $cpImages,
                             'isFeatured' => !empty($cp['is_featured']),
-                            'isBestSeller' => !empty($cp['is_best_seller']),
-                            'isNewArrival' => !empty($cp['is_new_arrival'])
+                            'isBestSeller' => !empty($cp['is_bestseller']),
+                            'isNewArrival' => !empty($cp['is_new'])
                         ];
                     }
                 }
