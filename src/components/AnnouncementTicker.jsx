@@ -25,7 +25,7 @@ const AnnouncementTicker = ({ ticker, isPreview = false }) => {
   if (ticker.bgColor) customStyle.backgroundColor = ticker.bgColor;
   if (ticker.textColor) customStyle.color = ticker.textColor;
 
-  const renderItem = (item, key) => {
+  const renderItem = (item, key, isDuplicate = false) => {
     const link = (item.link || '').trim();
     const content = (
       <span className="inline-flex items-center gap-1.5 font-semibold text-xs sm:text-[13px] tracking-wide whitespace-nowrap">
@@ -33,7 +33,7 @@ const AnnouncementTicker = ({ ticker, isPreview = false }) => {
       </span>
     );
 
-    if (!link || isPreview) {
+    if (!link || isPreview || isDuplicate) {
       return (
         <span key={key} className="inline-flex items-center">
           {content}
@@ -67,20 +67,23 @@ const AnnouncementTicker = ({ ticker, isPreview = false }) => {
   };
 
   const renderTrackHalf = (prefix) => (
-    <div className="flex items-center shrink-0">
-      {halfTrack.map((item, idx) => (
-        <React.Fragment key={`${prefix}-${item.id || idx}-${idx}`}>
-          <div className="px-4 sm:px-6 inline-flex items-center">
-            {renderItem(item, `${prefix}-item-${idx}`)}
-          </div>
-          <span
-            aria-hidden="true"
-            className="text-xs font-bold opacity-55 select-none"
-          >
-            {separator}
-          </span>
-        </React.Fragment>
-      ))}
+    <div className="flex items-center shrink-0" aria-hidden={prefix === 'b' ? 'true' : undefined}>
+      {halfTrack.map((item, idx) => {
+        const isDuplicate = prefix === 'b' || idx >= validItems.length;
+        return (
+          <React.Fragment key={`${prefix}-${item.id || idx}-${idx}`}>
+            <div className="px-4 sm:px-6 inline-flex items-center">
+              {renderItem(item, `${prefix}-item-${idx}`, isDuplicate)}
+            </div>
+            <span
+              aria-hidden="true"
+              className="text-xs font-bold opacity-55 select-none"
+            >
+              {separator}
+            </span>
+          </React.Fragment>
+        );
+      })}
     </div>
   );
 

@@ -5,6 +5,7 @@ import { canonicalFor } from '../utils/siteUrl';
 import { products as initialProducts } from '../data/mockData';
 import RatingComponent from '../components/RatingComponent';
 import Breadcrumb from '../components/Breadcrumb';
+import RelatedBlogsSection from '../components/RelatedBlogsSection';
 import ProductCard from '../components/ProductCard';
 import { generateProductReviews } from '../utils/reviewsGenerator';
 import { 
@@ -595,12 +596,20 @@ const ProductView = ({ id, product, products }) => {
       .slice(0, 4);
   }, [product, products]);
 
+  const productCategory = useMemo(
+    () => (categories || []).find((c) => String(c.id) === String(product.category)) || null,
+    [categories, product.category]
+  );
+
   return (
     <div className="flex flex-col gap-6 py-2">
       {/* Page Breadcrumb */}
       <Breadcrumb
         items={[
           { name: 'Shop', path: '/shop' },
+          ...(product.category
+            ? [{ name: productCategory?.name || product.category, path: `/category/${encodeURIComponent(product.category)}` }]
+            : []),
           { name: product.name }
         ]}
       />
@@ -1093,6 +1102,14 @@ const ProductView = ({ id, product, products }) => {
           </div>
         </section>
       )}
+
+      <RelatedBlogsSection
+        categoryId={product.category}
+        productName={product.name}
+        title="Related Buying Guides"
+        subtitle="Helpful tips and guides before you order in the UAE"
+        limit={3}
+      />
     </div>
   );
 };

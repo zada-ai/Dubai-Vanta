@@ -101,7 +101,6 @@ const Footer = () => {
   const { triggerToast, storeLogo, categories = [], socialLinks = [] } = useApp();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
-  const [showAllCategories, setShowAllCategories] = useState(false);
 
   // Dynamic category list from AppContext (falls back to default if empty)
   const allCategoryLinks = categories && categories.length > 0
@@ -110,10 +109,6 @@ const Footer = () => {
         to: `/category/${encodeURIComponent(cat.id || cat.name.toLowerCase().replace(/\s+/g, '-'))}`
       }))
     : categoryLinks;
-
-  const visibleCategoryLinks = showAllCategories
-    ? allCategoryLinks
-    : allCategoryLinks.slice(0, 4);
 
   const handleSubscribe = (e) => {
     e.preventDefault();
@@ -235,29 +230,10 @@ const Footer = () => {
             <motion.div variants={column} className="flex flex-col items-start text-left">
               <ColumnTitle>Categories</ColumnTitle>
               <ul className="flex flex-col gap-2.5 text-sm font-semibold text-slate-600 dark:text-slate-300">
-                {visibleCategoryLinks.map((link) => (
+                {allCategoryLinks.map((link) => (
                   <FooterLink key={link.label} {...link} />
                 ))}
               </ul>
-              {allCategoryLinks.length > 4 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllCategories(!showAllCategories)}
-                  className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 hover:underline transition-all cursor-pointer"
-                >
-                  {showAllCategories ? (
-                    <>
-                      <span>Show Less</span>
-                      <RiArrowUpSLine className="w-3.5 h-3.5" />
-                    </>
-                  ) : (
-                    <>
-                      <span>See More</span>
-                      <RiArrowDownSLine className="w-3.5 h-3.5" />
-                    </>
-                  )}
-                </button>
-              )}
             </motion.div>
 
             {/* Newsletter */}

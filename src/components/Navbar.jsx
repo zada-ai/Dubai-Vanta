@@ -295,28 +295,47 @@ const Navbar = () => {
           >
             <div className="flex items-center w-full h-9 lg:h-10 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 focus-within:ring-2 focus-within:ring-primary-500 focus-within:border-primary-500 focus-within:bg-white dark:focus-within:bg-slate-950 transition-all overflow-hidden shadow-2xs">
               
-              {/* Category Select Dropdown in Search Bar */}
-              <div className="relative shrink-0 border-r border-slate-200 dark:border-slate-800 h-full flex items-center">
-                <select
-                  value={searchCategory}
-                  onChange={(e) => setSearchCategory(e.target.value)}
-                  style={{
-                    appearance: 'none',
-                    WebkitAppearance: 'none',
-                    MozAppearance: 'none',
-                    backgroundImage: 'none'
-                  }}
-                  className="h-full pl-2.5 pr-5 text-[11px] lg:text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 transition-colors focus:outline-hidden cursor-pointer max-w-[95px] lg:max-w-[125px] truncate leading-9 lg:leading-10 py-0"
+              {/* Category Dropdown in Search Bar (real crawlable links) */}
+              <div className="relative group shrink-0 border-r border-slate-200 dark:border-slate-800 h-full flex items-center">
+                <button
+                  type="button"
                   aria-label="Filter category"
+                  className="h-full pl-2.5 pr-5 text-[11px] lg:text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 transition-colors focus:outline-hidden cursor-pointer max-w-[95px] lg:max-w-[125px] truncate leading-9 lg:leading-10 py-0 flex items-center"
                 >
-                  <option value="all">Categories</option>
+                  <span className="truncate">
+                    {searchCategory === 'all'
+                      ? 'Categories'
+                      : categories.find((c) => c.id === searchCategory)?.name || 'Categories'}
+                  </span>
+                  <RiArrowDownSLine className="absolute right-1 text-slate-400 pointer-events-none w-3 h-3" />
+                </button>
+                <div className="invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 transition-all duration-150 absolute left-0 top-full mt-1 w-56 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl py-1.5 z-50">
+                  <Link
+                    to="/shop"
+                    onClick={() => setSearchCategory('all')}
+                    className={`block px-3.5 py-2 text-xs font-semibold transition-colors ${
+                      searchCategory === 'all'
+                        ? 'text-primary-600 dark:text-primary-400 bg-primary-50/60 dark:bg-primary-950/30'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    All Categories
+                  </Link>
                   {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
+                    <Link
+                      key={cat.id}
+                      to={`/category/${encodeURIComponent(cat.id)}`}
+                      onClick={() => setSearchCategory(cat.id)}
+                      className={`block px-3.5 py-2 text-xs font-semibold transition-colors truncate ${
+                        searchCategory === cat.id
+                          ? 'text-primary-600 dark:text-primary-400 bg-primary-50/60 dark:bg-primary-950/30'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
                       {cat.name}
-                    </option>
+                    </Link>
                   ))}
-                </select>
-                <RiArrowDownSLine className="absolute right-1 text-slate-400 pointer-events-none w-3 h-3" />
+                </div>
               </div>
 
               {/* Search Input Field */}

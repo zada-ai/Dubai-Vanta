@@ -9,6 +9,7 @@ import ProductSwipeSection from '../components/ProductSwipeSection';
 import RatingComponent from '../components/RatingComponent';
 import SectionHeader from '../components/SectionHeader';
 import TestimonialsDecks from '../components/TestimonialsDecks';
+import RelatedBlogsSection from '../components/RelatedBlogsSection';
 import { brandGradient } from '../utils/brandGradient';
 import { categories as initialCategories, testimonials } from '../data/mockData';
 import {
@@ -159,23 +160,20 @@ const Home = () => {
           <AnimatePresence mode="wait" initial={false}>
             {!showAllCategories ? (
               <motion.div
-                key="marquee-track"
+                key="category-rail"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
-                className="relative w-full overflow-hidden py-3"
+                className="relative w-full py-2"
               >
-                <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-10 sm:w-24 bg-gradient-to-r from-slate-50 dark:from-slate-950 to-transparent z-10" />
-                <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-10 sm:w-24 bg-gradient-to-l from-slate-50 dark:from-slate-950 to-transparent z-10" />
-
-                <div className="animate-marquee-rtl flex items-start gap-5 sm:gap-8 md:gap-10">
-                  {[...activeCategories, ...activeCategories, ...activeCategories, ...activeCategories].map((category, idx) => (
-                    <div key={`${category.id}-${idx}`} className="shrink-0">
+                <div className="flex items-start justify-start lg:justify-between gap-4 sm:gap-6 overflow-x-auto no-scrollbar py-2 px-1">
+                  {activeCategories.map((category, idx) => (
+                    <div key={category.id} className="shrink-0">
                       <CategoryCard
                         category={category}
                         count={categoryCounts[category.id] || 0}
-                        index={idx % activeCategories.length}
+                        index={idx}
                       />
                     </div>
                   ))}
@@ -211,7 +209,7 @@ const Home = () => {
           title="Featured Products"
           subtitle="Our top picks of the season"
           products={featuredProducts}
-          viewAllLink="/shop"
+          viewAllLink="/shop?filter=featured"
         />
       </motion.div>
 
@@ -288,7 +286,7 @@ const Home = () => {
             title="Best Sellers"
             subtitle="Customer favourites, loved across the UAE"
             products={bestSellers}
-            viewAllLink="/shop"
+            viewAllLink="/shop?filter=bestsellers"
           />
         </motion.div>
       )}
@@ -300,7 +298,16 @@ const Home = () => {
           title="New Arrivals"
           subtitle="Fresh additions to the collection"
           products={newArrivals}
-          viewAllLink="/shop"
+          viewAllLink="/shop?filter=new"
+        />
+      </motion.div>
+
+      {/* ───────── Latest Blogs ───────── */}
+      <motion.div {...fadeUp}>
+        <RelatedBlogsSection
+          title="Latest from the Journal"
+          subtitle="Buying guides and practical tips for UAE shoppers"
+          limit={3}
         />
       </motion.div>
 

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import SelectField from './SelectField';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { categories as defaultCategories } from '../data/mockData';
 import RatingComponent from './RatingComponent';
@@ -160,8 +160,9 @@ const FilterSidebar = ({ filters, setFilters, onClose, onCategorySelect, onSearc
       <div className="flex flex-col gap-2">
         <label className="text-xs font-bold uppercase tracking-wider text-slate-400">Category</label>
         <div className="flex flex-col gap-1.5 mt-1 max-h-80 overflow-y-auto pr-1">
-          <button
-            onClick={() => setFilters((prev) => ({ ...prev, category: 'all', page: 1 }))}
+          <Link
+            to="/shop"
+            onClick={() => onClose && onClose()}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-sm font-semibold transition-all cursor-pointer ${
               filters.category === 'all'
                 ? 'bg-primary-50 dark:bg-primary-950/30 text-primary-600 dark:text-primary-400'
@@ -169,11 +170,12 @@ const FilterSidebar = ({ filters, setFilters, onClose, onCategorySelect, onSearc
             }`}
           >
             <span>All Categories</span>
-          </button>
+          </Link>
           {categories.map((cat) => (
-            <button
+            <Link
               key={cat.id}
-              onClick={() => handleCategoryChange(cat.id)}
+              to={`/category/${encodeURIComponent(cat.id)}`}
+              onClick={() => onClose && onClose()}
               className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-sm font-semibold transition-all cursor-pointer ${
                 filters.category === cat.id
                   ? 'bg-primary-50 dark:bg-primary-950/30 text-primary-600 dark:text-primary-400'
@@ -182,7 +184,7 @@ const FilterSidebar = ({ filters, setFilters, onClose, onCategorySelect, onSearc
             >
               <span className="truncate">{cat.name}</span>
               <span className="shrink-0 ml-2 text-[11px] font-semibold text-slate-400">{categoryCounts[cat.id] || 0}</span>
-            </button>
+            </Link>
           ))}
         </div>
       </div>

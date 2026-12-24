@@ -9,6 +9,7 @@ import CategoryChips from '../components/CategoryChips';
 import Pagination from '../components/Pagination';
 import EmptyState from '../components/EmptyState';
 import Breadcrumb from '../components/Breadcrumb';
+import RelatedBlogsSection from '../components/RelatedBlogsSection';
 import { RiSearchLine, RiFilterLine } from 'react-icons/ri';
 
 const readSsrCategoryProducts = () => {
@@ -36,6 +37,7 @@ const Shop = () => {
   const { categoryId } = useParams();
   const categoryParam = categoryId || searchParams.get('category') || 'all';
   const searchParam = searchParams.get('search') || '';
+  const filterParam = searchParams.get('filter') || '';
   const pageParam = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
   const basePath = categoryId ? `/category/${encodeURIComponent(categoryId)}` : '/shop';
 
@@ -122,7 +124,17 @@ const Shop = () => {
       // Products without reviews yet still show unless a rating filter is active
       const matchRating = !filters.rating || (product.rating || 0) >= filters.rating;
 
-      return matchSearch && matchCategory && matchPrice && matchRating;
+      // 5. Collection Filter (from Homepage View All links)
+      const matchCollection =
+        filterParam === 'featured'
+          ? Boolean(product.isFeatured)
+          : filterParam === 'bestsellers'
+          ? Boolean(product.isBestSeller)
+          : filterParam === 'new'
+          ? Boolean(product.isNewArrival)
+          : true;
+
+      return matchSearch && matchCategory && matchPrice && matchRating && matchCollection;
     })
     .sort((a, b) => {
       const priceA = a.discountPrice || a.price;
@@ -189,7 +201,15 @@ const Shop = () => {
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/70 to-transparent" />
         <div className="relative z-10 px-4 sm:px-6 md:px-12 text-left">
           <h1 className="text-xl sm:text-3xl md:text-5xl font-black tracking-tight mb-1 sm:mb-2 line-clamp-1">
-            {activeCategory ? activeCategory.name : 'Our Catalog'}
+            {activeCategory
+              ? activeCategory.name
+              : filterParam === 'featured'
+              ? 'Featured Products'
+              : filterParam === 'bestsellers'
+              ? 'Best Sellers'
+              : filterParam === 'new'
+              ? 'New Arrivals'
+              : 'Our Catalog'}
           </h1>
           <p className="text-[11px] sm:text-xs md:text-sm text-slate-300 max-w-md font-medium leading-relaxed line-clamp-2">
             {activeCategory
@@ -289,6 +309,13 @@ const Shop = () => {
           )}
         </main>
       </div>
+
+      <RelatedBlogsSection
+        categoryId={activeCategory?.id || null}
+        title={activeCategory ? `${activeCategory.name} Buying Guides` : 'Buying Guides & Tips'}
+        subtitle="Practical UAE shopping guides from our journal"
+        limit={3}
+      />
 
       {/* Mobile Drawer Slide-Over (mobile screens < 768px) */}
       {mobileFiltersOpen && (

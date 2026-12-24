@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { RiApps2Line, RiCloseLine, RiSearchLine, RiCheckLine } from 'react-icons/ri';
 
 /**
@@ -60,27 +61,25 @@ const CategoryChips = ({ categories, selected, onSelect }) => {
         </button>
 
         <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar snap-x py-0.5">
-        <button
-          type="button"
+        <Link
+          to="/shop"
           ref={selected === 'all' ? activeChipRef : null}
-          onClick={() => onSelect('all')}
           className={chipClass(selected === 'all')}
         >
           All
-        </button>
+        </Link>
 
         {categories.map((cat) => {
           const active = selected === cat.id;
           return (
-            <button
-              type="button"
+            <Link
+              to={`/category/${encodeURIComponent(cat.id)}`}
               key={cat.id}
               ref={active ? activeChipRef : null}
-              onClick={() => onSelect(cat.id)}
               className={chipClass(active)}
             >
               {cat.name}
-            </button>
+            </Link>
           );
         })}
         </div>
@@ -127,18 +126,20 @@ const CategoryChips = ({ categories, selected, onSelect }) => {
             <div className="overflow-y-auto px-4 pb-6 pt-1 flex flex-col gap-1">
               {!query && (
                 <SheetRow
+                  to="/shop"
                   name="All Products"
                   active={selected === 'all'}
-                  onClick={() => choose('all')}
+                  onClick={() => { setSheetOpen(false); setQuery(''); }}
                 />
               )}
               {visibleInSheet.map((cat) => (
                 <SheetRow
                   key={cat.id}
+                  to={`/category/${encodeURIComponent(cat.id)}`}
                   name={cat.name}
                   image={cat.image}
                   active={selected === cat.id}
-                  onClick={() => choose(cat.id)}
+                  onClick={() => { setSheetOpen(false); setQuery(''); }}
                 />
               ))}
               {visibleInSheet.length === 0 && (
@@ -152,9 +153,9 @@ const CategoryChips = ({ categories, selected, onSelect }) => {
   );
 };
 
-const SheetRow = ({ name, image, active, onClick }) => (
-  <button
-    type="button"
+const SheetRow = ({ to, name, image, active, onClick }) => (
+  <Link
+    to={to}
     onClick={onClick}
     className={`w-full flex items-center gap-3 p-2 rounded-2xl text-left cursor-pointer transition-colors ${
       active ? 'bg-primary-50 dark:bg-primary-950/30' : 'active:bg-slate-100 dark:active:bg-slate-800'
@@ -169,7 +170,7 @@ const SheetRow = ({ name, image, active, onClick }) => (
       </span>
     </span>
     {active && <RiCheckLine className="shrink-0 w-5 h-5 text-primary-600 dark:text-primary-400" />}
-  </button>
+  </Link>
 );
 
 export default CategoryChips;

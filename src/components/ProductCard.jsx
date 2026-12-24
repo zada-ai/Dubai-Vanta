@@ -102,7 +102,17 @@ const ProductCard = ({ product }) => {
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
-        <div className="block w-full h-full">
+        <Link
+          to={productPath(product)}
+          onClick={(e) => {
+            if (didSwipe.current) {
+              e.preventDefault();
+              didSwipe.current = false;
+            }
+            e.stopPropagation();
+          }}
+          className="block w-full h-full"
+        >
           {productImages.length > 0 ? (
             <>
               <div
@@ -150,7 +160,7 @@ const ProductCard = ({ product }) => {
               <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-400">VANTA DUBAI</span>
             </div>
           )}
-        </div>
+        </Link>
 
         {/* Discount Badge */}
         {isDiscounted && (
@@ -168,9 +178,15 @@ const ProductCard = ({ product }) => {
             {product.brand}
           </span>
           <span className="text-[8px] sm:text-[10px] text-slate-400">•</span>
-          <span className="text-[8px] sm:text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500 truncate">
-            {product.category}
-          </span>
+          {product.category ? (
+            <Link
+              to={`/category/${encodeURIComponent(product.category)}`}
+              onClick={(e) => e.stopPropagation()}
+              className="text-[8px] sm:text-[10px] uppercase font-semibold text-slate-400 dark:text-slate-500 hover:text-primary-600 dark:hover:text-primary-400 hover:underline truncate"
+            >
+              {product.category}
+            </Link>
+          ) : null}
         </div>
 
         {/* Product Title */}
