@@ -7,9 +7,10 @@ import ScrollToTop from './components/ScrollToTop';
 // Core pages imported eagerly to prevent any Suspense flashing, blank pages, or chunk loading delays
 import Home from './pages/Home';
 import Shop from './pages/Shop';
+import ProductDetails from './pages/ProductDetails';
+import BlogDetails from './pages/BlogDetails';
 
 // Secondary pages lazy loaded with error recovery
-const ProductDetails = lazy(() => import('./pages/ProductDetails'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Wishlist = lazy(() => import('./pages/Wishlist'));
 const Checkout = lazy(() => import('./pages/Checkout'));
@@ -23,7 +24,6 @@ const Contact = lazy(() => import('./pages/Contact'));
 const About = lazy(() => import('./pages/About'));
 const FAQ = lazy(() => import('./pages/FAQ'));
 const Blogs = lazy(() => import('./pages/Blogs'));
-const BlogDetails = lazy(() => import('./pages/BlogDetails'));
 const Admin = lazy(() => import('./pages/Admin'));
 const PolicyPage = lazy(() => import('./pages/PolicyPage'));
 const NotFound = lazy(() => import('./pages/NotFound'));
