@@ -1559,6 +1559,47 @@ function vd_send_page(int $status, string $html, string $method): void {
     exit;
 }
 
+function vd_map_legacy_category($raw) {
+    $norm = strtolower(trim((string)$raw));
+    $norm = str_replace(['&amp;', '&'], ' ', $norm);
+    $norm = preg_replace('/[^a-z0-9]+/', '-', $norm);
+    $norm = trim($norm, '-');
+    $map = [
+        'electronics' => 'electronics',
+        'fashion' => 'fashion',
+        'fashion-apparel' => 'fashion',
+        'fashion-accessories' => 'fashion',
+        'luxury' => 'luxury',
+        'luxury-bags' => 'luxury',
+        'home-decor' => 'home-decor',
+        'home-living' => 'home-decor',
+        'kitchen-dining' => 'home-decor',
+        'wellness' => 'wellness',
+        'fitness-wellness' => 'wellness',
+        'fitness-sports' => 'wellness',
+        'beauty' => 'beauty',
+        'health-beauty' => 'beauty',
+        'beauty-health' => 'beauty',
+        'beauty-personal-care' => 'beauty',
+        'tools' => 'tools',
+        'tools-home-improvement' => 'tools',
+        'car-care' => 'tools',
+        'watches' => 'watches',
+        'watches-jewelry' => 'watches',
+        'gaming' => 'gaming',
+        'kids-toys' => 'gaming',
+    ];
+    return $map[$norm] ?? null;
+}
+
+// GET /product-category/<slug>: 301 redirect legacy WordPress/WooCommerce category URLs to /category/<id>
+if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/product-category/([^/]+)/?$#', $path, $pcm)) {
+    $mapped = vd_map_legacy_category(rawurldecode($pcm[1]));
+    $dest = $mapped ? ('https://vantadubai.com/category/' . rawurlencode($mapped)) : 'https://vantadubai.com/shop';
+    header('Location: ' . $dest, true, 301);
+    exit;
+}
+
 // GET /blog/<slug or id> and /category/<id> (rewritten here by .htaccess): own head tags + SSR fallback content; unknown -> real 404
 if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/([^/]+)/?$#', $path, $bm)) {
     $ref = rawurldecode($bm[2]);
@@ -1604,9 +1645,10 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                 $status = 404;
             }
         } else {
-            if (strtolower($ref) === 'health-beauty') {
+            $mappedCat = vd_map_legacy_category($ref);
+            if ($mappedCat && $mappedCat !== $ref) {
                 $qs = $_SERVER['QUERY_STRING'] ?? '';
-                header('Location: https://vantadubai.com/category/beauty' . ($qs !== '' ? '?' . $qs : ''), true, 301);
+                header('Location: https://vantadubai.com/category/' . rawurlencode($mappedCat) . ($qs !== '' ? '?' . $qs : ''), true, 301);
                 exit;
             }
             ensure_category_seo_columns($pdo);
@@ -1725,11 +1767,23 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(shop|blogs|abou
         'shipping' => ['Shipping Policy | Vanta Dubai', 'Delivery areas, times and charges for orders from Vanta Dubai across the UAE.'],
         'returns'  => ['Returns & Refunds | Vanta Dubai', 'How to return an item and get a refund from Vanta Dubai.'],
     ];
+    if ($im[1] === 'shop' && isset($_GET['category']) && trim((string)$_GET['category']) !== '') {
+        $rawCat = trim((string)$_GET['category']);
+        if (strtolower($rawCat) === 'all') {
+            header('Location: https://vantadubai.com/shop', true, 301);
+            exit;
+        }
+        $mapped = vd_map_legacy_category($rawCat);
+        $dest = $mapped ? ('https://vantadubai.com/category/' . rawurlencode($mapped)) : 'https://vantadubai.com/shop';
+        header('Location: ' . $dest, true, 301);
+        exit;
+    }
     [$t, $d] = $pages[$im[1]];
     $canon = 'https://vantadubai.com/' . $im[1];
     if ($im[1] === 'shop') { $page = max(1, (int)($_GET['page'] ?? 1)); if ($page > 1) $canon .= '?page=' . $page; }
     $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $body = '<main><h1>' . $e($t) . '</h1><p>' . $e($d) . '</p>';
+    $ssrShopProds = [];
     if ($im[1] === 'shop') {
         try {
             $cats = $pdo->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
@@ -1740,10 +1794,53 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(shop|blogs|abou
                 }
                 $body .= '</ul>';
             }
+            $spStmt = $pdo->query('SELECT id, sku, slug, name, brand, category, price, discount_price, stock, image, is_featured, is_bestseller, is_new FROM products ORDER BY is_featured DESC, created_at DESC LIMIT 24');
+            $shopProds = $spStmt ? $spStmt->fetchAll() : [];
+            if ($shopProds) {
+                $body .= '<ul>';
+                foreach ($shopProds as $cp) {
+                    $pUrl = '/product/' . rawurlencode($cp['slug'] ?: $cp['id']);
+                    $pPrice = ($cp['discount_price'] !== null && (float)$cp['discount_price'] > 0) ? (float)$cp['discount_price'] : (float)$cp['price'];
+                    $body .= '<li><a href="' . $e($pUrl) . '">' . $e($cp['name']) . '</a> — AED ' . number_format($pPrice, 2) . '</li>';
+                    $cpImages = [];
+                    if (!empty($cp['image'])) {
+                        $dec = json_decode($cp['image'], true);
+                        if (is_array($dec) && !empty($dec)) $cpImages = $dec;
+                        elseif (strpos($cp['image'], '|') !== false) $cpImages = array_filter(array_map('trim', explode('|', $cp['image'])));
+                        else $cpImages = [trim($cp['image'])];
+                    }
+                    $cpSku = !empty($cp['sku']) ? $cp['sku'] : 'VNT-GEN-' . substr((string)$cp['id'], 0, 4);
+                    $cpImages = resolve_local_product_images($cpSku, $cpImages);
+                    $ssrShopProds[] = [
+                        'id' => (string)$cp['id'],
+                        'sku' => $cpSku,
+                        'slug' => (string)($cp['slug'] ?? ''),
+                        'name' => (string)$cp['name'],
+                        'brand' => (string)($cp['brand'] ?? 'Vanta Dubai'),
+                        'category' => (string)$cp['category'],
+                        'price' => (float)$cp['price'],
+                        'discountPrice' => ($cp['discount_price'] !== null && (float)$cp['discount_price'] > 0) ? (float)$cp['discount_price'] : null,
+                        'stock' => (int)($cp['stock'] ?? 0),
+                        'image' => !empty($cpImages) ? $cpImages[0] : '',
+                        'images' => $cpImages,
+                        'isFeatured' => !empty($cp['is_featured']),
+                        'isBestSeller' => !empty($cp['is_bestseller']),
+                        'isNewArrival' => !empty($cp['is_new'])
+                    ];
+                }
+                $body .= '</ul>';
+            }
         } catch (Throwable $ex) {}
     }
     $body .= '</main>';
-    vd_send_page(200, vd_page_html($t, $d, $canon, '', 'website', $body), $method);
+    $pageHtml = vd_page_html($t, $d, $canon, '', 'website', $body);
+    if (!empty($ssrShopProds)) {
+        $ssrShopScript = '<script id="ssr-category-products" type="application/json">'
+            . json_encode($ssrShopProds, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            . '</script>';
+        $pageHtml = str_replace('</head>', $ssrShopScript . "\n  </head>", $pageHtml);
+    }
+    vd_send_page(200, $pageHtml, $method);
 }
 
 // GET /product/<anything> (rewritten here by .htaccess; tasks D5 + Admin Access R04/R06, U07/U11):

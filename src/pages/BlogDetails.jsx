@@ -134,7 +134,7 @@ const BlogDetails = () => {
               localStorage.setItem('cached_blogs', JSON.stringify(cached.filter((b) => String(b.id) !== String(id) && String(b.slug) !== String(id))));
             }
           } catch (_) {}
-          if (isMounted) { setBlog(null); setError('Article not found'); setLoading(false); }
+          if (isMounted && !readSsrBlog(id)) { setBlog(null); setError('Article not found'); setLoading(false); }
           return;
         }
         if (!res.ok) {
@@ -189,7 +189,11 @@ const BlogDetails = () => {
             setLoading(false);
             return;
           }
-          setError(data?.message || 'Article not found');
+          setBlog((prev) => {
+            if (prev) return prev;
+            setError(data?.message || 'Article not found');
+            return null;
+          });
         }
       } catch (err) {
         if (isMounted) {
@@ -212,7 +216,11 @@ const BlogDetails = () => {
             setLoading(false);
             return;
           }
-          setError(err.message || 'Failed to load article');
+          setBlog((prev) => {
+            if (prev) return prev;
+            setError(err.message || 'Failed to load article');
+            return null;
+          });
         }
       } finally {
         if (isMounted) setLoading(false);
