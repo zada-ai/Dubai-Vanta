@@ -1640,7 +1640,35 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
                 $ssrBlogScript = '<script id="ssr-blog-data" type="application/json">'
                     . json_encode($ssrBlog, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
                     . '</script>';
-                $html = str_replace('</head>', $ssrBlogScript . "\n  </head>", $html);
+                $bUrlAbs = 'https://vantadubai.com/blog/' . rawurlencode($b['slug'] ?: $b['id']);
+                $bImgAbs = vd_first_image($b['image']);
+                $bGraph = [
+                    [
+                        '@type' => 'BlogPosting',
+                        '@id' => $bUrlAbs . '#article',
+                        'headline' => (string)$b['title'],
+                        'description' => vd_meta_snippet($bDesc),
+                        'url' => $bUrlAbs,
+                        'mainEntityOfPage' => $bUrlAbs,
+                        'datePublished' => !empty($b['created_at']) ? date('c', strtotime((string)$b['created_at'])) : null,
+                        'dateModified' => !empty($b['updated_at']) ? date('c', strtotime((string)$b['updated_at'])) : null,
+                        'author' => ['@type' => 'Organization', 'name' => (string)($b['author'] ?? 'Vanta Dubai Editorial'), 'url' => 'https://vantadubai.com'],
+                        'publisher' => ['@type' => 'Organization', 'name' => 'Vanta Dubai', 'url' => 'https://vantadubai.com', 'logo' => ['@type' => 'ImageObject', 'url' => 'https://vantadubai.com/vanta-favicon.jpg']]
+                    ],
+                    [
+                        '@type' => 'BreadcrumbList',
+                        'itemListElement' => [
+                            ['@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => 'https://vantadubai.com/'],
+                            ['@type' => 'ListItem', 'position' => 2, 'name' => 'Blogs', 'item' => 'https://vantadubai.com/blogs'],
+                            ['@type' => 'ListItem', 'position' => 3, 'name' => (string)$b['title'], 'item' => $bUrlAbs]
+                        ]
+                    ]
+                ];
+                if ($bImgAbs !== '') $bGraph[0]['image'] = [$bImgAbs];
+                $bLdScript = '<script type="application/ld+json" id="blog-schema-jsonld">'
+                    . json_encode(['@context' => 'https://schema.org', '@graph' => $bGraph], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                    . '</script>';
+                $html = str_replace('</head>', $ssrBlogScript . "\n  " . $bLdScript . "\n  </head>", $html);
             } else {
                 $status = 404;
             }
@@ -2028,25 +2056,22 @@ if ($method === 'GET' && $path === '/sitemap.xml') {
         $x = function ($v) { return htmlspecialchars((string)$v, ENT_XML1 | ENT_QUOTES, 'UTF-8'); };
         $day = function ($v) { $t = $v ? strtotime((string)$v) : false; return date('Y-m-d', $t ?: time()); };
         $urls = [];
-        $add = function ($loc, $lastmod, $changefreq, $priority) use (&$urls, $x, $origin) {
-            $urls[] = "  <url>\n    <loc>" . $x($origin . $loc) . "</loc>\n    <lastmod>{$lastmod}</lastmod>\n"
-                . "    <changefreq>{$changefreq}</changefreq>\n    <priority>{$priority}</priority>\n  </url>";
+        $add = function ($loc, $lastmod) use (&$urls, $x, $origin) {
+            $urls[] = "  <url>\n    <loc>" . $x($origin . $loc) . "</loc>\n    <lastmod>{$lastmod}</lastmod>\n  </url>";
         };
-        $today = date('Y-m-d');
-        foreach ([['/', 'daily', '1.0'], ['/shop', 'daily', '0.9'], ['/blogs', 'weekly', '0.6'],
-                  ['/about', 'monthly', '0.5'], ['/contact', 'monthly', '0.5'], ['/faq', 'monthly', '0.5'],
-                  ['/shipping', 'monthly', '0.4'], ['/returns', 'monthly', '0.4'], ['/privacy', 'yearly', '0.3'], ['/terms', 'yearly', '0.3']] as $p) {
-            $add($p[0], $today, $p[1], $p[2]);
+        $staticLastmod = '2026-12-25';
+        foreach (['/', '/shop', '/blogs', '/about', '/contact', '/faq', '/shipping', '/returns', '/privacy', '/terms'] as $p) {
+            $add($p, $staticLastmod);
         }
         foreach ($pdo->query('SELECT id, created_at FROM categories ORDER BY name')->fetchAll() as $c) {
-            $add('/category/' . rawurlencode($c['id']), $day($c['created_at'] ?? null), 'daily', '0.8');
+            $add('/category/' . rawurlencode($c['id']), $day($c['created_at'] ?? null));
         }
         foreach ($pdo->query('SELECT id, slug, created_at FROM products ORDER BY created_at DESC')->fetchAll() as $p) {
-            $add('/product/' . rawurlencode($p['slug'] ?: $p['id']), $day($p['created_at'] ?? null), 'weekly', '0.7');
+            $add('/product/' . rawurlencode($p['slug'] ?: $p['id']), $day($p['created_at'] ?? null));
         }
         try {
             foreach ($pdo->query('SELECT slug, id, updated_at, created_at FROM blogs WHERE is_published = 1')->fetchAll() as $b) {
-                $add('/blog/' . rawurlencode($b['slug'] ?: $b['id']), $day($b['updated_at'] ?? $b['created_at'] ?? null), 'monthly', '0.6');
+                $add('/blog/' . rawurlencode($b['slug'] ?: $b['id']), $day($b['updated_at'] ?? $b['created_at'] ?? null));
             }
         } catch (Throwable $e) {}
         $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -4651,6 +4676,28 @@ if ($method === 'GET' && preg_match('#^/api/geo/?$#', $path)) {
 if ($method === 'GET' && preg_match('#^/api/health/?$#', $path)) {
     echo json_encode(['status' => 'ok', 'mode' => 'php_pdo_fallback', 'database' => 'connected']);
     exit;
+}
+
+// Private / utility SPA routes: serve 200 app shell with noindex, nofollow
+if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(cart|wishlist|checkout|order-success|orders|profile|login|register|welcome|admin)(/.*)?$#', $path)) {
+    $privHtml = vd_page_html('Vanta Dubai', 'Vanta Dubai account and checkout.', 'https://vantadubai.com' . $path, '', 'website', '<main><h1>Vanta Dubai</h1></main>');
+    $privHtml = str_replace('</head>', "  <meta name=\"robots\" content=\"noindex, nofollow\" />\n  </head>", $privHtml);
+    header('X-Robots-Tag: noindex, nofollow');
+    vd_send_page(200, $privHtml, $method);
+}
+
+// Any other non-API GET/HEAD route: return real HTTP 404 + noindex + proper 404 title
+if (($method === 'GET' || $method === 'HEAD') && !preg_match('#^/api(/|$)#', $path)) {
+    $notFoundHtml = vd_page_html(
+        '404 - Page Not Found | Vanta Dubai',
+        'The page you are looking for does not exist on Vanta Dubai.',
+        'https://vantadubai.com' . $path,
+        '',
+        'website',
+        '<main><h1>404 - Page Not Found</h1><p>Sorry, the page you are looking for does not exist.</p><p><a href="/">Back to Home</a> | <a href="/shop">Shop All</a></p></main>'
+    );
+    $notFoundHtml = str_replace('</head>', "  <meta name=\"robots\" content=\"noindex, follow\" />\n  </head>", $notFoundHtml);
+    vd_send_page(404, $notFoundHtml, $method);
 }
 
 // Default Fallback Response: Return clean 404 instead of 502 Bad Gateway

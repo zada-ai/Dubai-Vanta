@@ -636,6 +636,11 @@ const ProductView = ({ id, product, products }) => {
                       key={idx}
                       src={imgSrc}
                       alt={idx === 0 ? (product.altText || product.name) : `${product.altText || product.name} - image ${idx + 1}`}
+                      width="600"
+                      height="600"
+                      loading={idx === 0 ? 'eager' : 'lazy'}
+                      fetchPriority={idx === 0 ? 'high' : undefined}
+                      decoding={idx === 0 ? 'sync' : 'async'}
                       referrerPolicy="no-referrer"
                       draggable={false}
                       className="w-full h-full object-cover object-center shrink-0 pointer-events-none"

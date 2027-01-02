@@ -153,6 +153,6 @@ Options -Indexes
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  # 4. SPA fallback: Route all frontend page routes to index.html
-  RewriteRule ^ index.html [L]
+  # 4. Route remaining frontend paths through api.php (private SPA routes -> 200 noindex, unknown -> real 404)
+  RewriteRule ^ api.php [L,QSA]
 </IfModule>

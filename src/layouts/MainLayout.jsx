@@ -114,6 +114,10 @@ const MainLayout = () => {
     setMetaTag('name', 'twitter:title', activeOgTitle);
     setMetaTag('name', 'twitter:description', activeOgDesc);
     setMetaTag('name', 'twitter:image', activeOgImage);
+
+    // 7. Robots meta (private routes -> noindex, nofollow; public -> index, follow)
+    const isPrivateRoute = /^\/(cart|wishlist|checkout|order-success|orders|profile|login|register|welcome|admin)(\/|$)/.test(path);
+    setMetaTag('name', 'robots', isPrivateRoute ? 'noindex, nofollow' : 'index, follow');
   }, [location.pathname, location.search, seoSettings, storeName, pageContent, categories]);
 
   const loadingFallback = (

@@ -1,8 +1,12 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { RiHome4Line, RiErrorWarningLine } from 'react-icons/ri';
 
 const NotFound = () => {
+  useEffect(() => {
+    document.title = '404 - Page Not Found | Vanta Dubai';
+  }, []);
+
   return (
     <div className="flex flex-col items-center justify-center text-center py-20 px-6 max-w-md mx-auto">
       {/* 404 Visual Icon */}

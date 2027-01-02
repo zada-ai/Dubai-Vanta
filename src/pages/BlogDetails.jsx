@@ -17,6 +17,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { DEFAULT_BLOGS, getBlogFirstImage } from '../data/defaultBlogs';
 import { canonicalFor } from '../utils/siteUrl';
+import Breadcrumb from '../components/Breadcrumb';
 
 const isMockBlog = (b) => {
   if (!b) return false;
@@ -585,7 +586,15 @@ const BlogDetails = () => {
       </div>
 
       {/* Main Reading Container */}
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10">
+        <div className="mb-4">
+          <Breadcrumb
+            items={[
+              { name: 'Blogs', path: '/blogs' },
+              { name: blog.title }
+            ]}
+          />
+        </div>
         
         {/* Meta badges & Category */}
         <div className="flex flex-wrap items-center gap-3 mb-5">

@@ -153,8 +153,8 @@ const Shop = () => {
       }
     });
 
-  // Pagination calculations
-  const itemsPerPage = 12;
+  // Pagination calculations (24 per page keeps crawl depth shallow)
+  const itemsPerPage = 24;
   const totalPages = Math.ceil(filteredProducts.length / itemsPerPage);
   const startIndex = (filters.page - 1) * itemsPerPage;
   const paginatedProducts = filteredProducts.slice(startIndex, startIndex + itemsPerPage);

@@ -124,6 +124,8 @@ const ProductCard = ({ product }) => {
                     key={idx}
                     src={imgSrc}
                     alt={product.name}
+                    width="400"
+                    height="400"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover object-center shrink-0 group-hover:scale-105 transition-transform duration-500 ease-out"
                     loading={idx === 0 ? 'lazy' : 'eager'}
