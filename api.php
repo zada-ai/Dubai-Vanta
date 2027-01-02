@@ -1700,9 +1700,22 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
             if ($c) {
                 $page = max(1, (int)($_GET['page'] ?? 1));
                 $canon = 'https://vantadubai.com/category/' . rawurlencode($c['id']) . ($page > 1 ? '?page=' . $page : '');
-                $catIntro = trim((string)($c['intro'] ?? ''));
-                $catDesc = trim((string)($c['seo_description'] ?? '')) ?: ($c['description'] ?: 'Shop ' . $c['name'] . ' at Vanta Dubai with delivery across the UAE and Cash on Delivery.');
-                $catTitle = trim((string)($c['seo_title'] ?? '')) ?: ($c['name'] . ($page > 1 ? ' - Page ' . $page : '') . ' | Shop Online in the UAE | Vanta Dubai');
+                $catFallbacks = [
+                    'gaming' => [
+                        'title' => 'Gaming Gear & Kids Toys Online in Dubai, UAE | Vanta Dubai',
+                        'desc'  => 'Shop gaming accessories, interactive kids toys, RC cars and learning gadgets online in Dubai & UAE with fast delivery and Cash on Delivery.',
+                        'intro' => 'Explore gaming accessories and kids toys online in Dubai at Vanta Dubai. From interactive learning toys and RC stunt cars to gaming essentials, every order is available with Cash on Delivery across the UAE.'
+                    ],
+                    'luxury' => [
+                        'title' => 'Luxury Bags & Accessories Online in Dubai, UAE | Vanta Dubai',
+                        'desc'  => 'Buy luxury bags, gifts and everyday fashion accessories online in Dubai & UAE with Cash on Delivery and fast doorstep shipping.',
+                        'intro' => 'Discover curated luxury bags, gift sets and accessories in Dubai at Vanta Dubai. Compare clear product photos and details, and order with Cash on Delivery anywhere in the UAE.'
+                    ],
+                ];
+                $fb = $catFallbacks[strtolower($c['id'])] ?? null;
+                $catIntro = trim((string)($c['intro'] ?? '')) ?: ($fb['intro'] ?? '');
+                $catDesc = trim((string)($c['seo_description'] ?? '')) ?: ($fb['desc'] ?? ($c['description'] ?: 'Shop ' . $c['name'] . ' at Vanta Dubai with delivery across the UAE and Cash on Delivery.'));
+                $catTitle = trim((string)($c['seo_title'] ?? '')) ?: ($fb['title'] ?? ($c['name'] . ($page > 1 ? ' - Page ' . $page : '') . ' | Shop Online in the UAE | Vanta Dubai'));
                 if ($page > 1 && !empty($c['seo_title'])) {
                     $catTitle .= ' - Page ' . $page;
                 }
@@ -1767,8 +1780,8 @@ if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(blog|category)/
 
 // GET homepage (/): own head tags + SSR fallback content for crawlers
 if (($method === 'GET' || $method === 'HEAD') && ($path === '/' || $path === '')) {
-    $t = 'Online Shopping in Dubai | UAE Essentials | Vanta Dubai';
-    $d = 'Shop electronics, fashion, home and lifestyle essentials at Vanta Dubai. Fast delivery across the UAE with Cash on Delivery.';
+    $t = 'Online Shopping in Dubai | Cash on Delivery UAE | Vanta Dubai';
+    $d = 'Shop electronics, beauty, home & kitchen gadgets, watches and gifts online in Dubai & UAE with fast delivery and Cash on Delivery at Vanta Dubai.';
     $canon = 'https://vantadubai.com/';
     $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $body = '<main><h1>Online Shopping in Dubai | Vanta Dubai</h1><p>' . $e($d) . '</p>';
@@ -1799,15 +1812,15 @@ if (($method === 'GET' || $method === 'HEAD') && ($path === '/' || $path === '')
 // GET info pages (rewritten here by .htaccess): self canonical + SSR fallback content
 if (($method === 'GET' || $method === 'HEAD') && preg_match('#^/(shop|blogs|about|contact|faq|privacy|terms|shipping|returns)/?$#', $path, $im)) {
     $pages = [
-        'shop'     => ['Shop All Products | Online Shopping in the UAE | Vanta Dubai', 'Browse all products at Vanta Dubai: electronics, beauty, home, kitchen, car accessories, toys and more, with delivery across the UAE and Cash on Delivery.'],
-        'blogs'    => ['Blog: Buying Guides & Tips for UAE Shoppers | Vanta Dubai', 'Practical buying guides for shoppers in Dubai and the UAE: car accessories, home and kitchen gadgets, smartwatches, beauty tools, gifts and kids toys.'],
-        'about'    => ['About Us | Vanta Dubai', 'Vanta Dubai is an online store for everyday essentials in the UAE, with delivery across the Emirates and Cash on Delivery.'],
-        'contact'  => ['Contact Us | Vanta Dubai', 'Contact Vanta Dubai for questions about orders, delivery, returns and products.'],
-        'faq'      => ['FAQ | Vanta Dubai', 'Answers to common questions about ordering, delivery, payment and returns at Vanta Dubai.'],
+        'shop'     => ['Shop All Products Online in Dubai, UAE | Cash on Delivery | Vanta Dubai', 'Browse 600+ electronics, health & beauty, home & kitchen, watches, tools and kids toys in Dubai & UAE with Cash on Delivery at Vanta Dubai.'],
+        'blogs'    => ['UAE Shopping & Buying Guides Blog | Vanta Dubai', 'Practical buying guides for shoppers in Dubai and the UAE: smartwatches, electronics, car accessories, home & kitchen gadgets, beauty tools and kids toys.'],
+        'about'    => ['About Vanta Dubai | Online Store in UAE with Cash on Delivery', 'Learn about Vanta Dubai — an online store in the UAE offering everyday electronics, home, beauty and lifestyle products with Cash on Delivery.'],
+        'contact'  => ['Contact Vanta Dubai | UAE Customer Support', 'Contact Vanta Dubai for questions about orders, UAE delivery, returns and product details.'],
+        'faq'      => ['FAQs: Ordering, Delivery & Cash on Delivery in UAE | Vanta Dubai', 'Answers to common questions about ordering online, Cash on Delivery, shipping charges and returns at Vanta Dubai across the UAE.'],
         'privacy'  => ['Privacy Policy | Vanta Dubai', 'How Vanta Dubai collects, uses and protects your personal information.'],
-        'terms'    => ['Terms & Conditions | Vanta Dubai', 'The terms and conditions for shopping at Vanta Dubai.'],
-        'shipping' => ['Shipping Policy | Vanta Dubai', 'Delivery areas, times and charges for orders from Vanta Dubai across the UAE.'],
-        'returns'  => ['Returns & Refunds | Vanta Dubai', 'How to return an item and get a refund from Vanta Dubai.'],
+        'terms'    => ['Terms & Conditions | Vanta Dubai', 'The terms and conditions for shopping online at Vanta Dubai in the UAE.'],
+        'shipping' => ['UAE Shipping & Delivery Policy | Vanta Dubai', 'Delivery coverage, estimated times and flat AED 15 delivery charges for orders from Vanta Dubai across Dubai and the UAE.'],
+        'returns'  => ['Returns & Refunds Policy UAE | Vanta Dubai', 'How to request a return, replacement or refund on orders from Vanta Dubai in the UAE.'],
     ];
     if ($im[1] === 'shop' && isset($_GET['category']) && trim((string)$_GET['category']) !== '') {
         $rawCat = trim((string)$_GET['category']);

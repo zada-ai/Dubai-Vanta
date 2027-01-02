@@ -315,6 +315,30 @@ const Home = () => {
       <motion.div {...fadeUp}>
         {showRatings && <TestimonialsDecks />}
       </motion.div>
+
+      {/* ───────── UAE Online Shopping SEO Summary ───────── */}
+      <section className="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-6 sm:p-8 text-left">
+        <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white mb-2">
+          Online Shopping in Dubai &amp; Across the UAE with Cash on Delivery
+        </h2>
+        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4">
+          Vanta Dubai brings everyday <Link to="/category/electronics" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">electronics and smart gadgets</Link>,{' '}
+          <Link to="/category/beauty" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">health and beauty essentials</Link>,{' '}
+          <Link to="/category/home-decor" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">home and kitchen tools</Link>,{' '}
+          <Link to="/category/watches" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">watches and jewelry</Link>,{' '}
+          <Link to="/category/wellness" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">fitness and massage gear</Link>, and{' '}
+          <Link to="/category/tools" className="font-semibold text-primary-600 dark:text-primary-400 hover:underline">car and DIY tools</Link> together in one store. Pay comfortably with Cash on Delivery anywhere in Dubai, Abu Dhabi, Sharjah, Ajman and across the Emirates.
+        </p>
+        <div className="flex flex-wrap gap-3 text-xs font-bold">
+          <Link to="/shop" className="text-primary-600 dark:text-primary-400 hover:underline">Browse All Products</Link>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <Link to="/blogs" className="text-primary-600 dark:text-primary-400 hover:underline">UAE Buying Guides</Link>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <Link to="/shipping" className="text-primary-600 dark:text-primary-400 hover:underline">UAE Shipping Policy</Link>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <Link to="/faq" className="text-primary-600 dark:text-primary-400 hover:underline">FAQs</Link>
+        </div>
+      </section>
     </div>
   );
 };
