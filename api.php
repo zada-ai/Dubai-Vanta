@@ -1516,6 +1516,20 @@ function vd_page_html(string $title, string $desc, string $canonical, string $im
     }
     $html = preg_replace('#<link rel="canonical"[^>]*>#', $og, $html, 1);
     if ($bodyHtml !== '') {
+        $ssrCss = '<style id="vd-ssr-style">'
+            . '#root>main{max-width:1120px;margin:0 auto;padding:24px 16px;font-family:"Outfit",system-ui,-apple-system,sans-serif;color:#0f172a;line-height:1.6}'
+            . '#root>main::before{content:"VANTA DUBAI";display:block;font-weight:800;font-size:13px;letter-spacing:.18em;color:#35152F;border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:20px}'
+            . '#root>main h1{font-size:clamp(22px,3vw,34px);font-weight:800;margin:0 0 10px;letter-spacing:-.02em}'
+            . '#root>main h2{font-size:18px;font-weight:700;margin:24px 0 12px}'
+            . '#root>main p{color:#475569;margin:0 0 14px;font-size:15px}'
+            . '#root>main ul{list-style:none;padding:0;margin:0 0 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}'
+            . '#root>main li{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px;font-size:14px}'
+            . '#root>main a{color:#0f172a;text-decoration:none;font-weight:600}'
+            . '#root>main a:hover{color:#A83E68}'
+            . '#root>main nav{display:flex;flex-wrap:wrap;gap:14px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:14px}'
+            . '#root>main img{max-width:360px;width:100%;height:auto;border-radius:16px;margin:12px 0;display:block}'
+            . '</style>';
+        $html = str_replace('</head>', $ssrCss . "\n  </head>", $html);
         $html = str_replace('<div id="root"></div>', '<div id="root">' . $bodyHtml . '</div>', $html);
     }
     return vd_apply_favicon($html);
